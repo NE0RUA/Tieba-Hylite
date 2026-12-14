@@ -35,6 +35,7 @@ import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.common.ProgressiveBlurEdge
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.SearchPageDestination
+import com.huanchengfly.tieba.post.ui.page.main.LocalShowBottomBar
 import com.huanchengfly.tieba.post.ui.page.main.explore.concern.ConcernPage
 import com.huanchengfly.tieba.post.ui.page.main.explore.hot.HotPage
 import com.huanchengfly.tieba.post.ui.page.main.explore.personalized.PersonalizedPage
@@ -327,6 +328,10 @@ fun ExplorePage() {
         ).toImmutableList()
     }
     val pagerState = rememberPagerState(initialPage = if (account != null) 1 else 0) { pages.size }
+    val showBottomBar = LocalShowBottomBar.current
+    androidx.compose.runtime.LaunchedEffect(pagerState.currentPage) {
+        showBottomBar()
+    }
     val coroutineScope = rememberCoroutineScope()
 
     onGlobalEvent<GlobalEvent.Refresh>(

@@ -68,8 +68,8 @@ object GlassDefaults {
      *  entirely; glass surfaces fall back to these
      *  opaque solids, picked to sit where the tinted
      *  glass composite lands over the page background. */
-    val PerformanceSolidLight: Color = Color(0xFFF7F7F9)
-    val PerformanceSolidDark: Color = Color(0xFF131315)
+    val PerformanceSolidLight: Color = Color(0xFFFFFFFF)
+    val PerformanceSolidDark: Color = Color(0xFF242424)
 
     fun topBarSolid(isDark: Boolean): Color =
         if (isDark) PerformanceSolidDark else PerformanceSolidLight

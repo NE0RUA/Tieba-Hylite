@@ -160,25 +160,33 @@ fun TiebaLiteTheme(
     } else {
         lightController.currentColors()
     }
-    // Phase 90.2: with the dynamic theme on, the palette is the
-    // pure Miuix platform dynamic palette of the current mode --
-    // no seed-name overrides and no light-palette borrowing, so
-    // dark mode shows the dynamic palette's own dark version.
     if (!useDynamicTheme) when (themeName) {
-        ThemeUtil.THEME_GREY_DARK -> {
+        ThemeUtil.THEME_GREY_DARK, ThemeUtil.THEME_AMOLED_DARK -> {
             // A neutral scheme generates a muted primary; the
-            // original grey_dark keeps the Tieba blue primary over
-            // neutral surfaces.
+            // original grey_dark/amoled_dark keep the Tieba blue primary.
             miuixColors = miuixColors.copy(primary = TiebaSeed)
         }
-        ThemeUtil.THEME_AMOLED_DARK -> {
-            miuixColors = miuixColors.copy(
-                primary = TiebaSeed,
-                background = Color.Black,
-                surface = Color.Black,
-                surfaceContainer = Color(0xFF101010),
-                surfaceContainerHigh = Color(0xFF1A1A1A),
-                surfaceContainerHighest = Color(0xFF242424),
+    }
+    // Align page background and card ("info block") surfaces with the HyperOS target:
+    // Day: #F3F3F3 background + #FFFFFF cards; Night: #000000 background + #242424 cards.
+    if (!ThemeUtil.isTranslucentTheme(themeName)) {
+        miuixColors = if (dark) {
+            miuixColors.copy(
+                background = Color(0xFF000000),
+                surface = Color(0xFF000000),
+                surfaceContainer = Color(0xFF242424),
+                surfaceContainerHigh = Color(0xFF2E2E2E),
+                surfaceContainerHighest = Color(0xFF383838),
+                surfaceVariant = Color(0xFF2C2C2C),
+            )
+        } else {
+            miuixColors.copy(
+                background = Color(0xFFF3F3F3),
+                surface = Color(0xFFF3F3F3),
+                surfaceContainer = Color(0xFFFFFFFF),
+                surfaceContainerHigh = Color(0xFFF3F3F3),
+                surfaceContainerHighest = Color(0xFFEBEBEB),
+                surfaceVariant = Color(0xFFEDEDED),
             )
         }
     }
@@ -258,7 +266,7 @@ fun extendedColorsFromMiuix(
     onChip = colors.onSecondaryContainer,
     unselected = colors.onSurfaceVariantSummary,
     card = colors.surfaceContainer,
-    floorCard = colors.surfaceContainer,
+    floorCard = colors.surfaceContainerHigh,
     divider = colors.dividerLine,
     shadow = if (isNight) Color.Black.copy(alpha = 0.4f) else Color.Black.copy(alpha = 0.15f),
     indicator = colors.surfaceContainerHigh,

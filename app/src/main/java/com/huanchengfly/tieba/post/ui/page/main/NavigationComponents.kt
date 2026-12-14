@@ -52,6 +52,7 @@ import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -486,7 +487,13 @@ fun BottomNavigation(
     val isDark = themeColors.text.luminance() > 0.5f
     val glassTint = advancedGlassTint(0.4f)
     val selectedColor = MiuixTheme.colorScheme.primary
-    val unselectedColor = if (isTranslucentTheme()) glassContentColor().copy(alpha = 0.78f) else MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val unselectedColor = if (isTranslucentTheme()) {
+        glassContentColor().copy(alpha = 0.78f)
+    } else if (isDark) {
+        Color.White.copy(alpha = 0.80f)
+    } else {
+        MiuixTheme.colorScheme.onSurface.copy(alpha = 0.82f)
+    }
     val density = LocalDensity.current
     val blurRadiusPx = with(density) { 20.dp.toPx() }
     val lensHeightPx = with(density) { 16.dp.toPx() }
@@ -562,7 +569,9 @@ fun BottomNavigation(
                     )
                     .clip(barShape)
             ) {
-                val itemWidth = barWidth / navigationItems.size
+                val innerHorizontalPadding = 4.dp
+                val innerVerticalPadding = 4.dp
+                val itemWidth = (barWidth - innerHorizontalPadding * 2) / navigationItems.size
                 val itemWidthPx = with(density) { itemWidth.toPx() }
                 val stretch by animateFloatAsState(
                     targetValue = floatingTabStretch(motion.velocityPxPerSecond, itemWidthPx),
@@ -572,24 +581,31 @@ fun BottomNavigation(
                     ),
                     label = "teakBarIndicatorStretch",
                 )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            horizontal = innerHorizontalPadding,
+                            vertical = innerVerticalPadding,
+                        )
+                ) {
                 if (!classic) {
-                    // Inner slider: translucent capsule (black 7.5% on
-                    // light themes, white 13% on dark), positioned by
-                    // the continuous motion value in the layout phase.
+                    // Inner slider: translucent capsule (black 8% on
+                    // light themes, white 14% on dark), inset evenly inside
+                    // the outer capsule to match bottom-target.
                     val indicatorColor = if (isDark) {
-                        Color.White.copy(alpha = 0.13f)
+                        Color.White.copy(alpha = 0.14f)
                     } else {
-                        Color.Black.copy(alpha = 0.075f)
+                        Color.Black.copy(alpha = 0.08f)
                     }
                     Box(
                         modifier = Modifier
                             .offset {
-                                val x = itemWidth * motion.visualPosition - 3.dp
+                                val x = itemWidth * motion.visualPosition
                                 IntOffset(x.roundToPx(), 0)
                             }
-                            .width(itemWidth + 6.dp)
+                            .width(itemWidth)
                             .fillMaxHeight()
-                            .padding(horizontal = 3.dp, vertical = 5.dp)
                             .graphicsLayer {
                                 scaleX = indicatorPressScale * (1f + stretch)
                                 scaleY = indicatorPressScale
@@ -609,7 +625,7 @@ fun BottomNavigation(
                             .offset {
                                 val x = itemWidth * motion.visualPosition +
                                     (itemWidth - 20.dp) / 2
-                                IntOffset(x.roundToPx(), (-6).dp.roundToPx())
+                                IntOffset(x.roundToPx(), (-4).dp.roundToPx())
                             }
                             .width(20.dp)
                             .height(3.dp)
@@ -719,13 +735,14 @@ fun BottomNavigation(
                                     scaleY = pressScale
                                 },
                                 horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
                             ) {
                                 Box {
                                     Icon(
                                         imageVector = navigationItem.icon(),
                                         contentDescription = navigationItem.title(selected),
                                         tint = contentColor,
-                                        modifier = Modifier.size(25.dp),
+                                        modifier = Modifier.size(24.dp),
                                     )
                                     if (navigationItem.badge) {
                                         if (navigationItem.badgeText.isNullOrEmpty()) {
@@ -764,15 +781,19 @@ fun BottomNavigation(
                                         }
                                     }
                                 }
+                                Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = navigationItem.title(selected),
                                     color = contentColor,
                                     fontSize = 11.sp,
+                                    lineHeight = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                                     maxLines = 1,
                                 )
                             }
                         }
                     }
+                }
                 }
             }
         }

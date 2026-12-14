@@ -28,6 +28,7 @@ import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.SearchPageDestination
+import com.huanchengfly.tieba.post.ui.page.main.LocalShowBottomBar
 import com.huanchengfly.tieba.post.ui.page.main.notifications.list.NotificationsListPage
 import com.huanchengfly.tieba.post.ui.page.message.PrivateConversationList
 import com.huanchengfly.tieba.post.ui.page.main.notifications.list.NotificationsType
@@ -201,6 +202,10 @@ fun NotificationsPage(
     val pagerState = rememberPagerState(
         initialPage = initialTab,
     ) { pages.size }
+    val showBottomBar = LocalShowBottomBar.current
+    androidx.compose.runtime.LaunchedEffect(pagerState.currentPage) {
+        showBottomBar()
+    }
     val coroutineScope = rememberCoroutineScope()
     // Phase 19: no top bar, no search button — the tabs float as a
     // glass pill over the pager, same as explore.
