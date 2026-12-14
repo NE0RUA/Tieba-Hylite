@@ -107,6 +107,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalDensity
 import top.yukonga.miuix.kmp.blur.LayerBackdrop as MiuixLayerBackdrop
 import com.huanchengfly.tieba.post.ui.widgets.compose.miuixRecipeGlass
+import com.huanchengfly.tieba.post.ui.widgets.compose.rememberGlassPerformanceMode
+import com.huanchengfly.tieba.post.ui.widgets.compose.topGlassShadow
 import androidx.compose.foundation.border
 import com.huanchengfly.tieba.post.ui.common.glassTintColor
 import com.huanchengfly.tieba.post.ui.common.advancedGlassTint
@@ -543,6 +545,7 @@ fun BottomNavigation(
         ) {
             val panelWidthPx = constraints.maxWidth.toFloat()
             val barWidth = maxWidth
+            val performanceMode = rememberGlassPerformanceMode()
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -554,7 +557,7 @@ fun BottomNavigation(
                             sign(dragFraction) * EaseOut.transform(abs(dragFraction))
                         IntOffset(offsetPx.roundToInt(), 0)
                     }
-                    .shadow(elevation = 8.dp, shape = barShape)
+                    .topGlassShadow(isDark, barShape, enabled = !performanceMode)
                     .then(
                         if (!classic) {
                             // Phase 116: the recipe (was the
@@ -819,15 +822,8 @@ fun FloatingSearchButton(
     backdrop: MiuixLayerBackdrop? = null,
     modifier: Modifier = Modifier,
 ) {
-    // HyperOS 4 shell (phase 10): a standalone frosted-glass search
-    // circle floating beside the bottom bar, modelled on the reference
-    // layout the user sent (bar + separate round search button). Same
-    // glass recipe and press physics as the bar itself.
-    val surfaceColor = MiuixTheme.colorScheme.surfaceContainer
-    val glassTint = glassTintColor(0.65f)
-    val blurRadiusPx = with(LocalDensity.current) { 20.dp.toPx() }
-    val lensHeightPx = with(LocalDensity.current) { 16.dp.toPx() }
-    val lensAmountPx = with(LocalDensity.current) { 28.dp.toPx() }
+    val isDark = ExtendedTheme.colors.text.luminance() > 0.5f
+    val performanceMode = rememberGlassPerformanceMode()
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -838,15 +834,14 @@ fun FloatingSearchButton(
     )
     Box(
         modifier = modifier
-            .size(64.dp)
+            .size(54.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .shadow(elevation = 8.dp, shape = G2Capsule)
+            .topGlassShadow(isDark, G2Capsule, enabled = !performanceMode)
             .then(
                 if (backdrop != null) {
-                    // Phase 116: the recipe (was Kyant).
                     Modifier.miuixRecipeGlass(
                         backdrop = backdrop,
                         shape = G2Capsule,
@@ -868,8 +863,8 @@ fun FloatingSearchButton(
         Icon(
             imageVector = Icons.Rounded.Search,
             contentDescription = stringResource(id = R.string.title_search),
-            tint = glassContentColor(),
-            modifier = Modifier.size(28.dp),
+            tint = glassContentColor().copy(alpha = 0.88f),
+            modifier = Modifier.size(22.dp),
         )
     }
 }

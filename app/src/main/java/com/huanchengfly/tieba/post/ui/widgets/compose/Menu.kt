@@ -203,7 +203,8 @@ fun LongClickMenu(
     val morphController = LocalTeakMorphMenu.current
     if (morphController != null) {
         val morphState = remember { TeakMorphMenuState() }
-        var windowOffset by remember { mutableStateOf(Offset.Zero) }
+        // Non-snapshot holder avoids invalidating Compose state on every scroll frame.
+        val windowOffset = remember { LongClickOffsetHolder() }
         DisposableEffect(morphController, morphState) {
             onDispose {
                 menuState.morphDismissHook = null
@@ -213,7 +214,7 @@ fun LongClickMenu(
         Box(
             modifier = modifier
                 .clip(shape)
-                .onGloballyPositioned { windowOffset = it.positionInWindow() }
+                .onGloballyPositioned { windowOffset.value = it.positionInWindow() }
                 .combinedClickable(
                     interactionSource = interactionSource,
                     indication = indication,
@@ -222,7 +223,7 @@ fun LongClickMenu(
                         morphController.showContent(
                             state = morphState,
                             showAnchorCopy = false,
-                            point = windowOffset + menuState.offset,
+                            point = windowOffset.value + menuState.offset,
                         ) { close ->
                             // Phase 74: hand the host's dismiss to
                             // the menu state, so an item's legacy
@@ -280,6 +281,8 @@ fun LongClickMenu(
         }
     }
 }
+
+private class LongClickOffsetHolder(var value: Offset = Offset.Zero)
 
 @Composable
 fun rememberMenuState(): MenuState {

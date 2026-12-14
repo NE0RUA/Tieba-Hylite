@@ -3,7 +3,6 @@ package com.huanchengfly.tieba.post.ui.page.main
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -35,23 +34,24 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import kotlin.math.abs
+import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedColors
+import top.yukonga.miuix.kmp.blur.LayerBackdrop as MiuixLayerBackdrop
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -302,17 +302,20 @@ fun MainPage(
             }
         }
     }
-    var bottomBarVisible by remember { mutableStateOf(true) }
-    val showBottomBar = remember { { bottomBarVisible = true } }
+    // Hold bottomBarVisible in a State object read only inside MainBottomBarOverlay
+    // so scroll-triggered hide/show never recomposes MainPage or its pager.
+    val bottomBarVisibleState = remember { mutableStateOf(true) }
+    val showBottomBar = remember { { bottomBarVisibleState.value = true } }
     LaunchedEffect(pagerState.currentPage) {
-        bottomBarVisible = true
+        bottomBarVisibleState.value = true
     }
     val density = LocalDensity.current
     val hideThresholdPx = with(density) { 20.dp.toPx() }
     val showThresholdPx = with(density) { 14.dp.toPx() }
-    var scrollAccumulatedY by remember { mutableFloatStateOf(0f) }
     val bottomBarScrollConnection = remember(hideThresholdPx, showThresholdPx) {
         object : NestedScrollConnection {
+            private var scrollAccumulatedY = 0f
+
             override fun onPostScroll(
                 consumed: Offset,
                 available: Offset,
@@ -325,11 +328,11 @@ fun MainPage(
                         scrollAccumulatedY = 0f
                     }
                     scrollAccumulatedY += consumed.y
-                    if (scrollAccumulatedY <= -hideThresholdPx && bottomBarVisible) {
-                        bottomBarVisible = false
+                    if (scrollAccumulatedY <= -hideThresholdPx && bottomBarVisibleState.value) {
+                        bottomBarVisibleState.value = false
                         scrollAccumulatedY = 0f
-                    } else if (scrollAccumulatedY >= showThresholdPx && !bottomBarVisible) {
-                        bottomBarVisible = true
+                    } else if (scrollAccumulatedY >= showThresholdPx && !bottomBarVisibleState.value) {
+                        bottomBarVisibleState.value = true
                         scrollAccumulatedY = 0f
                     }
                 }
@@ -338,7 +341,7 @@ fun MainPage(
         }
     }
     val onReselected: (Int) -> Unit = {
-        bottomBarVisible = true
+        bottomBarVisibleState.value = true
         coroutineScope.emitGlobalEvent(
             GlobalEvent.Refresh(key = navigationItems[it].id)
         )
@@ -390,66 +393,20 @@ fun MainPage(
                         navigationItems[it].content()
                     }
                 }
-                val bottomBlurAlpha by animateFloatAsState(
-                    targetValue = if (navigationType == MainNavigationType.BOTTOM_NAVIGATION && bottomBarVisible) 1f else 0f,
-                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    label = "bottomBlurAlpha",
-                )
-                // Phase 37: progressive blur edge under the floating bar.
-                ProgressiveBlurEdge(
+                MainBottomBarOverlay(
+                    isBottomNavigation = navigationType == MainNavigationType.BOTTOM_NAVIGATION,
+                    visibleState = bottomBarVisibleState,
+                    currentPosition = pagerState.currentPage,
+                    onChangePosition = {
+                        bottomBarVisibleState.value = true
+                        coroutineScope.launch { pagerState.animateScrollToPage(it) }
+                    },
+                    onReselected = onReselected,
+                    navigationItems = navigationItems,
+                    themeColors = themeColors,
                     backdrop = miuixBackdrop,
-                    isTop = false,
-                    height = 124.dp,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .graphicsLayer { alpha = bottomBlurAlpha },
+                    onSearchClick = { navigator.navigate(SearchPageDestination) },
                 )
-                AnimatedVisibility(
-                    visible = navigationType == MainNavigationType.BOTTOM_NAVIGATION && bottomBarVisible,
-                    enter = fadeIn(
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    ) + slideInVertically(
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        initialOffsetY = { it },
-                    ),
-                    exit = fadeOut(
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    ) + slideOutVertically(
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                        targetOffsetY = { it },
-                    ),
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                ) {
-                    // Bar + standalone glass search circle, matched to bottom-target proportions.
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .windowInsetsPadding(
-                                WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
-                            )
-                            .padding(start = 18.dp, end = 18.dp, bottom = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(modifier = Modifier.weight(1f)) {
-                            BottomNavigation(
-                                currentPosition = pagerState.currentPage,
-                                onChangePosition = {
-                                    bottomBarVisible = true
-                                    coroutineScope.launch { pagerState.animateScrollToPage(it) }
-                                },
-                                onReselected = onReselected,
-                                navigationItems = navigationItems,
-                                themeColors = themeColors,
-                                backdrop = miuixBackdrop,
-                            )
-                        }
-                        FloatingSearchButton(
-                            backdrop = miuixBackdrop,
-                            onClick = { navigator.navigate(SearchPageDestination) },
-                        )
-                    }
-                }
             }
         }
         }
@@ -457,6 +414,71 @@ fun MainPage(
     BackHandler(enabled = pagerState.currentPage != 0) {
         coroutineScope.launch {
             pagerState.scrollToPage(0)
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.MainBottomBarOverlay(
+    isBottomNavigation: Boolean,
+    visibleState: State<Boolean>,
+    currentPosition: Int,
+    onChangePosition: (Int) -> Unit,
+    onReselected: (Int) -> Unit,
+    navigationItems: ImmutableList<NavigationItem>,
+    themeColors: ExtendedColors,
+    backdrop: MiuixLayerBackdrop,
+    onSearchClick: () -> Unit,
+) {
+    AnimatedVisibility(
+        visible = isBottomNavigation && visibleState.value,
+        enter = fadeIn(
+            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        ) + slideInVertically(
+            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+            initialOffsetY = { it },
+        ),
+        exit = fadeOut(
+            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        ) + slideOutVertically(
+            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+            targetOffsetY = { it },
+        ),
+        modifier = Modifier.align(Alignment.BottomCenter)
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            ProgressiveBlurEdge(
+                backdrop = backdrop,
+                isTop = false,
+                height = 124.dp,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .windowInsetsPadding(
+                        WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
+                    )
+                    .padding(start = 18.dp, end = 18.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    BottomNavigation(
+                        currentPosition = currentPosition,
+                        onChangePosition = onChangePosition,
+                        onReselected = onReselected,
+                        navigationItems = navigationItems,
+                        themeColors = themeColors,
+                        backdrop = backdrop,
+                    )
+                }
+                FloatingSearchButton(
+                    backdrop = backdrop,
+                    onClick = onSearchClick,
+                )
+            }
         }
     }
 }

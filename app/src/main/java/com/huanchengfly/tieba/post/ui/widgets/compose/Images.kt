@@ -78,6 +78,7 @@ private fun PreviewImage(
     layoutOffsetProvider: () -> Offset,
     imageAspectRatioProvider: () -> Float,
     originImageUri: String? = null,
+    onDismissComplete: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -134,6 +135,7 @@ private fun PreviewImage(
             )
             if (!showPreview) {
                 showFullScreenLayout = false
+                onDismissComplete()
             }
         }
 
@@ -220,6 +222,11 @@ private fun PreviewImage(
     }
 }
 
+private class ImageLayoutBounds(
+    var size: IntSize = IntSize.Zero,
+    var offset: Offset = Offset.Zero,
+)
+
 @Composable
 fun NetworkImage(
     imageUri: String,
@@ -232,17 +239,18 @@ fun NetworkImage(
 ) {
     val context = LocalContext.current
 
-    var shouldLoad by remember { mutableStateOf(shouldLoadImage(context, skipNetworkCheck)) }
+    var shouldLoad by remember(skipNetworkCheck) { mutableStateOf(shouldLoadImage(context, skipNetworkCheck)) }
     val enableClick = remember(photoViewData, shouldLoad) { photoViewData != null || !shouldLoad }
 
-    val colorMask =
-        if (ExtendedTheme.colors.isNightMode && context.appPreferences.imageDarkenWhenNightMode) {
+    val isNightMode = ExtendedTheme.colors.isNightMode
+    val colorMask = remember(isNightMode, context) {
+        if (isNightMode && context.appPreferences.imageDarkenWhenNightMode) {
             MaskTransformation(Color.parseColor("#99000000"))
         } else null
+    }
 
-    var layoutSize by remember { mutableStateOf(IntSize.Zero) }
-
-    var layoutOffset by remember { mutableStateOf(Offset.Zero) }
+    // Plain mutable holder avoids Compose snapshot state writes during scroll.
+    val layoutBounds = remember { ImageLayoutBounds() }
 
     val request = remember(imageUri, shouldLoad, colorMask) {
         DisplayRequest(context, imageUri) {
@@ -268,15 +276,20 @@ fun NetworkImage(
     }
 
     var isLongPressing by remember { mutableStateOf(false) }
+    var showPreviewHost by remember { mutableStateOf(false) }
+    LaunchedEffect(isLongPressing) {
+        if (isLongPressing) showPreviewHost = true
+    }
 
-    if (enablePreview) {
+    if (enablePreview && showPreviewHost) {
         PreviewImage(
             imageUri = imageUri,
             show = isLongPressing,
-            layoutSizeProvider = { layoutSize },
-            layoutOffsetProvider = { layoutOffset },
+            layoutSizeProvider = { layoutBounds.size },
+            layoutOffsetProvider = { layoutBounds.offset },
             imageAspectRatioProvider = { imageAspectRatio },
-            originImageUri = photoViewData?.data?.originUrl
+            originImageUri = photoViewData?.data?.originUrl,
+            onDismissComplete = { showPreviewHost = false },
         )
     }
 
@@ -314,16 +327,17 @@ fun NetworkImage(
             }
             .then(modifier)
     ) {
+        val imageModifier = if (enablePreview) {
+            Modifier
+                .fillMaxSize()
+                .onSizeChanged { layoutBounds.size = it }
+                .onGloballyPositioned { layoutBounds.offset = it.positionInWindow() }
+        } else {
+            Modifier.fillMaxSize()
+        }
         AsyncImage(
             request = request,
-            modifier = Modifier
-                .fillMaxSize()
-                .onSizeChanged {
-                    layoutSize = it
-                }
-                .onGloballyPositioned {
-                    layoutOffset = it.positionInWindow()
-                },
+            modifier = imageModifier,
             contentDescription = contentDescription,
             contentScale = contentScale,
             state = state,

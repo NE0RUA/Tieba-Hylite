@@ -137,33 +137,36 @@ private fun UserHeader(
     val context = LocalContext.current
     val user = remember(userProvider) { userProvider() }
     val time = remember(timeProvider) { timeProvider() }
+    val avatarUrl = remember(user) { user.get { StringUtil.getAvatarUrl(portrait) } }
+    val timeText = remember(time, context) {
+        DateTimeUtils.getRelativeTimeString(context, time.toString())
+    }
     UserHeader(
         avatar = {
             Avatar(
-                data = user.get { StringUtil.getAvatarUrl(portrait) },
+                data = avatarUrl,
                 size = Sizes.Small,
                 contentDescription = stringResource(id = R.string.user_portrait)
             )
         },
         name = {
-            Text(
-                text = StringUtil.getUsernameAnnotatedString(
-                    context = LocalContext.current,
+            val contentColor = LocalContentColor.current
+            val usernameText = remember(user, contentColor, context) {
+                StringUtil.getUsernameAnnotatedString(
+                    context = context,
                     username = user.get { name },
                     nickname = user.get { nameShow },
-                    color = LocalContentColor.current
-                ),
+                    color = contentColor
+                )
+            }
+            Text(
+                text = usernameText,
                 color = ExtendedTheme.colors.text
             )
         },
         onClick = onClick,
         desc = {
-            Text(
-                text = DateTimeUtils.getRelativeTimeString(
-                    context,
-                    time.toString()
-                )
-            )
+            Text(text = timeText)
         },
         content = content,
         modifier = modifier
@@ -185,34 +188,37 @@ fun UserHeader(
     val nameShow = remember(nameShowProvider) { nameShowProvider() }
     val portrait = remember(portraitProvider) { portraitProvider() }
     val time = remember(timeProvider) { timeProvider?.invoke() }
+    val avatarUrl = remember(portrait) { StringUtil.getAvatarUrl(portrait) }
+    val timeText = remember(time, context) {
+        time?.let { DateTimeUtils.getRelativeTimeString(context, it.toString()) }
+    }
     UserHeader(
         avatar = {
             Avatar(
-                data = StringUtil.getAvatarUrl(portrait),
+                data = avatarUrl,
                 size = Sizes.Small,
                 contentDescription = stringResource(id = R.string.user_portrait)
             )
         },
         name = {
-            Text(
-                text = StringUtil.getUsernameAnnotatedString(
-                    context = LocalContext.current,
+            val contentColor = LocalContentColor.current
+            val usernameText = remember(name, nameShow, contentColor, context) {
+                StringUtil.getUsernameAnnotatedString(
+                    context = context,
                     username = name,
                     nickname = nameShow,
-                    color = LocalContentColor.current
-                ),
+                    color = contentColor
+                )
+            }
+            Text(
+                text = usernameText,
                 color = ExtendedTheme.colors.text
             )
         },
         onClick = onClick,
         desc = (@Composable {
-            Text(
-                text = DateTimeUtils.getRelativeTimeString(
-                    context,
-                    time.toString()
-                )
-            )
-        }).takeIf { time != null },
+            Text(text = timeText.orEmpty())
+        }).takeIf { timeText != null },
         content = content,
         modifier = modifier
     )
@@ -290,29 +296,42 @@ fun ThreadContent(
     maxLines: Int = 5,
     highlightKeywords: ImmutableList<String> = persistentListOf(),
 ) {
-    val content = buildAnnotatedString {
-        if (showTitle) {
-            withStyle(style = SpanStyle(fontWeight = FontWeight.Bold)) {
-                if (isGood) {
-                    withStyle(style = SpanStyle(color = ExtendedTheme.colors.accent)) {
-                        append(stringResource(id = R.string.tip_good))
+    val accentColor = ExtendedTheme.colors.accent
+    val goodLabel = if (isGood) stringResource(id = R.string.tip_good) else ""
+    val content = remember(
+        title,
+        abstractText,
+        tabName,
+        showTitle,
+        showAbstract,
+        isGood,
+        goodLabel,
+        accentColor,
+    ) {
+        buildAnnotatedString {
+            if (showTitle) {
+                withStyle(style = SpanStyle(fontWeight = FontWeight.Bold)) {
+                    if (isGood) {
+                        withStyle(style = SpanStyle(color = accentColor)) {
+                            append(goodLabel)
+                        }
+                        append(" ")
                     }
-                    append(" ")
-                }
 
-                if (tabName.isNotBlank()) {
-                    append(tabName)
-                    append(" | ")
-                }
+                    if (tabName.isNotBlank()) {
+                        append(tabName)
+                        append(" | ")
+                    }
 
-                append(title)
+                    append(title)
+                }
             }
-        }
-        if (showTitle && showAbstract) {
-            append('\n')
-        }
-        if (showAbstract) {
-            append(abstractText.emoticonString)
+            if (showTitle && showAbstract) {
+                append('\n')
+            }
+            if (showAbstract) {
+                append(abstractText.emoticonString)
+            }
         }
     }
 

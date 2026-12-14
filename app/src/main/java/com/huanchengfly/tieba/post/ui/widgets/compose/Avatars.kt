@@ -12,6 +12,7 @@ import androidx.compose.material.LocalContentAlpha
 import androidx.compose.material.LocalContentColor
 import androidx.compose.material.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -127,12 +128,15 @@ fun Avatar(
     shape: Shape = CircleShape,
 ) {
     val context = LocalContext.current
+    val request = remember(data, context) {
+        DisplayRequest(context, data) {
+            placeholder(ImageUtil.getPlaceHolder(context, 0))
+            crossfade(fadeStart = false)
+        }
+    }
 
     AsyncImage(
-        request = DisplayRequest(LocalContext.current, data) {
-            placeholder(ImageUtil.getPlaceHolder(context, 0))
-            crossfade()
-        },
+        request = request,
         contentDescription = contentDescription,
         contentScale = ContentScale.Crop,
         modifier = modifier.clip(shape),
@@ -147,12 +151,15 @@ fun Avatar(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val request = remember(data, context) {
+        DisplayRequest(context, newResourceUri(data)) {
+            placeholder(ImageUtil.getPlaceHolder(context, 0))
+            crossfade(fadeStart = false)
+        }
+    }
 
     AsyncImage(
-        request = DisplayRequest(LocalContext.current, newResourceUri(data)) {
-            placeholder(ImageUtil.getPlaceHolder(context, 0))
-            crossfade()
-        },
+        request = request,
         contentDescription = contentDescription,
         contentScale = ContentScale.Crop,
         modifier = modifier

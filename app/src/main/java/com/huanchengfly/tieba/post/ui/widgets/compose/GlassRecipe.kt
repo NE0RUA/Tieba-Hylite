@@ -23,8 +23,17 @@
  */
 package com.huanchengfly.tieba.post.ui.widgets.compose
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Brush
@@ -308,40 +317,68 @@ private const val GlassRefractionShader = """
     }
 """
 
+/**
+ * Single shared DataStore observer for glass and card preferences so list items
+ * never allocate per-item Flow collectors during scrolling.
+ */
+private object GlassPreferencesCache {
+    private val started = AtomicBoolean(false)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val userBlurKey = stringPreferencesKey(GlassDefaults.UserBlurMultiplierKey)
+    private val performanceModeKey = booleanPreferencesKey(GlassDefaults.PerformanceModeKey)
+    private val disableCardPressKey = booleanPreferencesKey(GlassDefaults.DisableCardPressKey)
+
+    var userBlurMultiplier by mutableFloatStateOf(GlassDefaults.DefaultUserBlurMultiplier)
+        private set
+    var performanceMode by mutableStateOf(false)
+        private set
+    var disableCardPress by mutableStateOf(false)
+        private set
+
+    fun ensureStarted(context: Context) {
+        if (!started.compareAndSet(false, true)) return
+        val appDataStore = context.applicationContext.dataStore
+        scope.launch {
+            appDataStore.data.collect { prefs ->
+                val blur = prefs[userBlurKey]?.toFloatOrNull()
+                    ?.coerceIn(GlassDefaults.MinUserBlurMultiplier, GlassDefaults.MaxUserBlurMultiplier)
+                    ?: GlassDefaults.DefaultUserBlurMultiplier
+                val perf = prefs[performanceModeKey] ?: false
+                val disablePress = prefs[disableCardPressKey] ?: false
+                kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
+                    userBlurMultiplier = blur
+                    performanceMode = perf
+                    disableCardPress = disablePress
+                }
+            }
+        }
+    }
+}
+
 /** The user's blur-strength multiplier, read live from DataStore. */
 @Composable
 fun rememberGlassUserBlurMultiplier(): Float {
-    val context = LocalContext.current
-    val raw by context.dataStore.collectPreferenceAsState(
-        key = stringPreferencesKey(GlassDefaults.UserBlurMultiplierKey),
-        defaultValue = GlassDefaults.DefaultUserBlurMultiplier.toString(),
-    )
-    return raw.toFloatOrNull()
-        ?.coerceIn(GlassDefaults.MinUserBlurMultiplier, GlassDefaults.MaxUserBlurMultiplier)
-        ?: GlassDefaults.DefaultUserBlurMultiplier
+    GlassPreferencesCache.ensureStarted(LocalContext.current)
+    return GlassPreferencesCache.userBlurMultiplier
 }
 
 /** Whether the user turned on the glass performance mode. */
 @Composable
 fun rememberGlassPerformanceMode(): Boolean {
-    val context = LocalContext.current
-    val on by context.dataStore.collectPreferenceAsState(
-        key = booleanPreferencesKey(GlassDefaults.PerformanceModeKey),
-        defaultValue = false,
-    )
-    return on
+    GlassPreferencesCache.ensureStarted(LocalContext.current)
+    return GlassPreferencesCache.performanceMode
 }
 
 /** Card press feedback honoring the user's disable switch. */
 @Composable
 fun rememberCardPressFeedbackType(): top.yukonga.miuix.kmp.utils.PressFeedbackType {
-    val context = LocalContext.current
-    val off by context.dataStore.collectPreferenceAsState(
-        key = booleanPreferencesKey(GlassDefaults.DisableCardPressKey),
-        defaultValue = false,
-    )
-    return if (off) top.yukonga.miuix.kmp.utils.PressFeedbackType.None
-    else top.yukonga.miuix.kmp.utils.PressFeedbackType.Tilt
+    GlassPreferencesCache.ensureStarted(LocalContext.current)
+    return if (GlassPreferencesCache.disableCardPress) {
+        top.yukonga.miuix.kmp.utils.PressFeedbackType.None
+    } else {
+        top.yukonga.miuix.kmp.utils.PressFeedbackType.Tilt
+    }
 }
 
 /** Whether the AGSL refraction stack can run on this device. */
