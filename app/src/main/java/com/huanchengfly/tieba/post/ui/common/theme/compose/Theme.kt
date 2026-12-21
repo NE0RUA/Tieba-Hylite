@@ -175,18 +175,22 @@ fun TiebaLiteTheme(
                 background = Color(0xFF000000),
                 surface = Color(0xFF000000),
                 surfaceContainer = Color(0xFF242424),
-                surfaceContainerHigh = Color(0xFF2E2E2E),
-                surfaceContainerHighest = Color(0xFF383838),
-                surfaceVariant = Color(0xFF2C2C2C),
+                surfaceContainerHigh = Color(0xFF292929),
+                surfaceContainerHighest = Color(0xFF2D2D2D),
+                surfaceVariant = Color(0xFF242424),
+                outline = Color(0xFF404040),
+                dividerLine = Color(0xFF393939),
             )
         } else {
             miuixColors.copy(
                 background = Color(0xFFF3F3F3),
                 surface = Color(0xFFF3F3F3),
                 surfaceContainer = Color(0xFFFFFFFF),
-                surfaceContainerHigh = Color(0xFFF3F3F3),
-                surfaceContainerHighest = Color(0xFFEBEBEB),
+                surfaceContainerHigh = Color(0xFFF0F0F0),
+                surfaceContainerHighest = Color(0xFFE8E8E8),
                 surfaceVariant = Color(0xFFEDEDED),
+                outline = Color(0xFFD9D9D9),
+                dividerLine = Color(0xFFE0E0E0),
             )
         }
     }

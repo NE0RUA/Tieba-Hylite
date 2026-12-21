@@ -115,7 +115,7 @@ object GlassDefaults {
 
     /** Neutral tint grays: light / dark. */
     const val TintLightGray = 1f
-    const val TintDarkGray = 0.12f
+    const val TintDarkGray = 0.08f
 
     // -- Refraction (GlassRefractionSpec defaults) --
     const val RefractionEnabled = true
@@ -128,31 +128,27 @@ object GlassDefaults {
     val RimWidth: Dp = 0.6.dp
     const val HighlightAlpha = 0.95f
     const val HighlightGray = 1f
-    const val DarkHighlightMultiplier = 0.20f
+    const val DarkHighlightMultiplier = 0.24f
     val FallbackEdgeWidth: Dp = 0.5.dp
     const val FallbackLightAlpha = 0.46f
-    const val FallbackDarkAlpha = 0.08f
+    const val FallbackDarkAlpha = 0.22f
 
     // -- Layering --
     val PostRefractionBlurRadius: Dp = 0.5.dp
 
     // -- Shadow: BalancedDiffuse preset, TopBarControl profile --
-    // Light: ambient 34dp / 0.043 (top-bar widening of the
-    // standard 26dp / 0.035), outer 10dp / 0.065,
-    // contact 2dp / 0.009. Dark: ambient 22dp / 0.020,
-    // outer 11dp / 0.038, contact 4dp / 0.008.
-    val ShadowLightAmbientRadius: Dp = 34.dp
-    const val ShadowLightAmbientAlpha = 0.043f
-    val ShadowLightOuterRadius: Dp = 10.dp
-    const val ShadowLightOuterAlpha = 0.065f
-    val ShadowLightContactRadius: Dp = 2.dp
-    const val ShadowLightContactAlpha = 0.009f
-    val ShadowDarkAmbientRadius: Dp = 22.dp
-    const val ShadowDarkAmbientAlpha = 0.020f
-    val ShadowDarkOuterRadius: Dp = 11.dp
-    const val ShadowDarkOuterAlpha = 0.038f
+    val ShadowLightAmbientRadius: Dp = 32.dp
+    const val ShadowLightAmbientAlpha = 0.055f
+    val ShadowLightOuterRadius: Dp = 12.dp
+    const val ShadowLightOuterAlpha = 0.085f
+    val ShadowLightContactRadius: Dp = 3.dp
+    const val ShadowLightContactAlpha = 0.025f
+    val ShadowDarkAmbientRadius: Dp = 24.dp
+    const val ShadowDarkAmbientAlpha = 0.14f
+    val ShadowDarkOuterRadius: Dp = 12.dp
+    const val ShadowDarkOuterAlpha = 0.20f
     val ShadowDarkContactRadius: Dp = 4.dp
-    const val ShadowDarkContactAlpha = 0.008f
+    const val ShadowDarkContactAlpha = 0.10f
     val ShadowAmbientSpread: Dp = (-2).dp
     val ShadowOuterSpread: Dp = (-1).dp
     val ShadowContactSpread: Dp = (-0.5).dp
@@ -163,15 +159,10 @@ object GlassDefaults {
             userMultiplier.coerceIn(MinUserBlurMultiplier, MaxUserBlurMultiplier))
             .coerceAtMost(RecipeMaxBlurRadius)
 
-    /** Neutral tint: pure gray, alpha 0.90 x 0.90 = 0.81. */
-    // Phase 117 (user feedback on 116): the 0.765-alpha
-    // neutral veil read as a white wash in light mode and a
-    // gray film in dark mode. The veil is now much thinner
-    // and asymmetric (dark mode gets less of it), and the
-    // saturation lift in the backdrop chain went 1.05 -> 1.40
-    // so the colors behind the glass stay vivid.
-    const val LightTintAlpha = 0.42f
-    const val DarkTintAlpha = 0.32f
+    // Smoked dark obsidian glass (~#141414 @ 68%) keeps icons razor-sharp over bright cards
+    // without looking washed-out gray; crisp light frost (white @ 68%) preserves Miuix airiness.
+    const val LightTintAlpha = 0.68f
+    const val DarkTintAlpha = 0.68f
 
     fun topBarTint(isDark: Boolean): Color {
         val gray = if (isDark) TintDarkGray else TintLightGray
@@ -183,7 +174,7 @@ object GlassDefaults {
         )
     }
 
-    /** Shader rim alpha: full in light, x0.20 in dark. */
+    /** Shader rim alpha: full in light, scaled down in dark. */
     fun highlightAlpha(isDark: Boolean): Float =
         (HighlightAlpha * if (isDark) DarkHighlightMultiplier else 1f)
             .coerceIn(0f, 1f)
@@ -194,14 +185,14 @@ object GlassDefaults {
             highlightAlpha(isDark)
         } else {
             // bdFun's glassBoundary fallback adjustment.
-            (if (isDark) FallbackDarkAlpha * 0.45f else FallbackLightAlpha * 1.6f)
+            (if (isDark) FallbackDarkAlpha * 0.72f else FallbackLightAlpha * 1.4f)
                 .coerceIn(0f, 1f)
         }
 
     fun edgeStrokeWidth(isDark: Boolean): Dp =
-        FallbackEdgeWidth * if (isDark) 0.75f else 1.5f
+        FallbackEdgeWidth * if (isDark) 1.0f else 1.2f
 
-    /** The boundary ring's vertical gradient (bdFun edgeBrush). */
+    /** The boundary ring's vertical gradient with subtle bottom definition in light mode. */
     fun edgeBrush(isDark: Boolean, optical: Boolean): Brush {
         val alpha = boundaryAlpha(isDark, optical)
         val gray = HighlightGray.coerceIn(0f, 1f)
@@ -210,16 +201,16 @@ object GlassDefaults {
             Brush.verticalGradient(
                 listOf(
                     light.copy(alpha = alpha),
-                    light.copy(alpha = alpha * if (optical) 0.72f else 0.66f),
-                    light.copy(alpha = alpha * if (optical) 0.46f else 0.42f),
+                    light.copy(alpha = alpha * if (optical) 0.62f else 0.56f),
+                    light.copy(alpha = alpha * if (optical) 0.38f else 0.34f),
                 )
             )
         } else {
             Brush.verticalGradient(
-                0f to light.copy(alpha = alpha),
-                0.38f to light.copy(alpha = alpha * 0.90f),
-                0.78f to light.copy(alpha = alpha * 0.72f),
-                1f to light.copy(alpha = alpha * 0.82f),
+                0f to light.copy(alpha = alpha.coerceAtMost(0.92f)),
+                0.45f to light.copy(alpha = alpha * 0.55f),
+                0.82f to Color.Black.copy(alpha = 0.045f),
+                1f to Color.Black.copy(alpha = 0.075f),
             )
         }
     }

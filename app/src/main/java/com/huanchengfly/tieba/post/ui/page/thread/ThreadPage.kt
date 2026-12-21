@@ -99,6 +99,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import top.yukonga.miuix.kmp.blur.LayerBackdrop as MiuixLayerBackdrop
 import com.huanchengfly.tieba.post.ui.widgets.compose.miuixRecipeGlass
@@ -106,6 +108,7 @@ import com.huanchengfly.tieba.post.ui.widgets.compose.ProvideTeakMorphBackdrop
 import com.huanchengfly.tieba.post.ui.page.subposts.SubPostsContent
 import com.huanchengfly.tieba.post.ui.page.subposts.SubPostsViewModel
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntOffset
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.blur.layerBackdrop as miuixLayerBackdrop
@@ -114,7 +117,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -234,6 +239,7 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.serialization.Serializable
 import kotlin.concurrent.thread
 import kotlin.math.max
+import kotlin.math.roundToInt
 import androidx.compose.foundation.shape.CircleShape
 import kotlinx.coroutines.flow.first
 import kotlinx.collections.immutable.toImmutableList
@@ -821,7 +827,8 @@ fun ThreadPage(
     }
     viewModel.onEvent<ThreadUiEvent.ScrollToLatestReply> {
         if (curSortType != ThreadSortType.SORT_TYPE_DESC) {
-            lazyListState.animateScrollToItem(2 + data.size)
+            // SortBarPlaceholder sits at index 1 between FirstPost and replies.
+            lazyListState.animateScrollToItem(3 + data.size)
         } else {
             lazyListState.animateScrollToItem(1)
         }
@@ -1578,7 +1585,49 @@ fun ThreadPage(
             val threadTopClearance = WindowInsets.statusBars
                 .asPaddingValues()
                 .calculateTopPadding() + 56.dp
-            Box(modifier = Modifier.fillMaxSize()) {
+            val sortBarDensity = LocalDensity.current
+            val sortBarHeight = 40.dp
+            val sortBarSlotTopInset = 4.dp
+            val sortBarSlotBottomInset = 4.dp
+            val sortBarSlotHeight = sortBarSlotTopInset + sortBarHeight + sortBarSlotBottomInset
+            val pinnedSortBarTopPx = with(sortBarDensity) {
+                (threadTopClearance + 4.dp).roundToPx()
+            }
+            val sortBarSlotTopInsetPx = with(sortBarDensity) {
+                sortBarSlotTopInset.roundToPx()
+            }
+            var threadBoxTopInRootPx by remember { mutableIntStateOf(0) }
+            var lazyListTopInRootPx by remember { mutableIntStateOf(0) }
+            // Read only in placement/draw lambdas so scrolling triggers zero recompositions.
+            val computeSortBarOffsetY: () -> Int = {
+                val layoutInfo = lazyListState.layoutInfo
+                val visibleItems = layoutInfo.visibleItemsInfo
+                if (visibleItems.isEmpty()) {
+                    -1
+                } else {
+                    val lazyListTopInBoxPx = lazyListTopInRootPx - threadBoxTopInRootPx
+                    val sortBarItem = visibleItems.firstOrNull { it.key == "SortBarPlaceholder" }
+                    when {
+                        sortBarItem != null -> {
+                            val rawTopPx =
+                                lazyListTopInBoxPx +
+                                    layoutInfo.beforeContentPadding +
+                                    sortBarItem.offset +
+                                    sortBarSlotTopInsetPx
+                            max(pinnedSortBarTopPx, rawTopPx)
+                        }
+                        lazyListState.firstVisibleItemIndex > 1 -> pinnedSortBarTopPx
+                        else -> lazyListTopInBoxPx + layoutInfo.viewportSize.height + 1
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onGloballyPositioned { coords ->
+                        threadBoxTopInRootPx = coords.positionInRoot().y.roundToInt()
+                    }
+            ) {
             MyScaffold(
                 modifier = Modifier
                     .miuixLayerBackdrop(threadMiuixBackdrop),
@@ -1597,14 +1646,9 @@ fun ThreadPage(
             )
         },
                     modifier = Modifier.padding(paddingValues),
-                    // Phase 214: the refresh header parks at
-                    // topPadding; the floating sort capsule
-                    // lives in the 48.dp below the top row
-                    // (the list's content padding already
-                    // accounts for it), so the header needs
-                    // the same extra clearance or the capsule
-                    // covers the refresh animation.
-                    topPadding = threadTopClearance + 48.dp,
+                    // Sort capsule starts below the first-post divider and only pins under the
+                    // top row on scroll, so the list and refresh header only need top-row clearance.
+                    topPadding = threadTopClearance,
                     enabled = enablePullRefresh
                 ) {
                         LoadMoreLayout(
@@ -1668,12 +1712,13 @@ fun ThreadPage(
                         ) {
                             MyLazyColumn(
                                 state = lazyListState,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onGloballyPositioned { coords ->
+                                        lazyListTopInRootPx = coords.positionInRoot().y.roundToInt()
+                                    },
                                 contentPadding = PaddingValues(
-                                    // Phase 70: plus the floating
-                                    // sort capsule parked under the
-                                    // top row (40dp + its margins).
-                                    top = threadTopClearance + 48.dp
+                                    top = threadTopClearance
                                 )
                             ) {
                                 item(key = "FirstPost") {
@@ -1765,12 +1810,19 @@ fun ThreadPage(
                                                 VerticalDivider(
                                                     modifier = Modifier
                                                         .padding(horizontal = 16.dp)
-                                                        .padding(bottom = 8.dp),
+                                                        .padding(bottom = 6.dp),
                                                     thickness = 2.dp
                                                 )
                                             }
                                         }
                                     }
+                                }
+                                item(key = "SortBarPlaceholder") {
+                                    Spacer(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(sortBarSlotHeight)
+                                    )
                                 }
                                 if (curSortType == ThreadSortType.SORT_TYPE_DESC) {
                                     latestPosts(true)
@@ -1963,20 +2015,30 @@ fun ThreadPage(
                         }
                     }
                 }
-                // Phase 70: the sort bar floats as a glass
-                // capsule in the forum-capsule style, parked
-                // under the top row. It used to be a sticky
-                // header in the list; two parking attempts
-                // (68: boolean + spring, 69: continuous
-                // offset) still read as abrupt, so it leaves
-                // the list entirely and floats instead.
+                // Single glass sort capsule synced to SortBarPlaceholder via placement/draw-phase
+                // reads so it rides up with the list and pins cleanly below the top row with real
+                // backdrop sampling and zero handoff flicker.
                 Row(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
+                        .offset {
+                            val y = computeSortBarOffsetY()
+                            val viewportBottom = (lazyListTopInRootPx - threadBoxTopInRootPx) +
+                                lazyListState.layoutInfo.viewportSize.height
+                            IntOffset(
+                                x = 0,
+                                y = if (y < 0) viewportBottom + 1 else y
+                            )
+                        }
+                        .graphicsLayer {
+                            val y = computeSortBarOffsetY()
+                            val viewportBottom = (lazyListTopInRootPx - threadBoxTopInRootPx) +
+                                lazyListState.layoutInfo.viewportSize.height
+                            alpha = if (y < 0 || y >= viewportBottom) 0f else 1f
+                        }
                         .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(start = 12.dp, end = 12.dp, top = 60.dp)
-                        .height(40.dp)
+                        .padding(horizontal = 12.dp)
+                        .height(sortBarHeight)
                         .clip(G2Capsule)
                         .miuixRecipeGlass(
                             backdrop = threadMiuixBackdrop,
@@ -2019,7 +2081,7 @@ fun ThreadPage(
                                     "${thread?.get { replyNum - 1 } ?: 0}"),
                                 fontSize = 13.sp,
                                 fontWeight = if (!isSeeLz) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (!isSeeLz) ExtendedTheme.colors.onPrimary else glassContentColor().copy(alpha = 0.6f),
+                                color = if (!isSeeLz) ExtendedTheme.colors.onPrimary else glassContentColor().copy(alpha = 0.78f),
                             )
                         }
                         Box(
@@ -2051,7 +2113,7 @@ fun ThreadPage(
                                 text = stringResource(R.string.title_see_lz),
                                 fontSize = 13.sp,
                                 fontWeight = if (isSeeLz) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (isSeeLz) ExtendedTheme.colors.onPrimary else glassContentColor().copy(alpha = 0.6f),
+                                color = if (isSeeLz) ExtendedTheme.colors.onPrimary else glassContentColor().copy(alpha = 0.78f),
                             )
                         }
                     }
@@ -2089,7 +2151,7 @@ fun ThreadPage(
                                 text = stringResource(R.string.title_asc),
                                 fontSize = 13.sp,
                                 fontWeight = if (curSortType == 0) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (curSortType == 0) ExtendedTheme.colors.onPrimary else glassContentColor().copy(alpha = 0.6f),
+                                color = if (curSortType == 0) ExtendedTheme.colors.onPrimary else glassContentColor().copy(alpha = 0.78f),
                             )
                         }
                         Box(
@@ -2121,7 +2183,7 @@ fun ThreadPage(
                                 text = stringResource(R.string.title_desc),
                                 fontSize = 13.sp,
                                 fontWeight = if (curSortType == 1) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (curSortType == 1) ExtendedTheme.colors.onPrimary else glassContentColor().copy(alpha = 0.6f),
+                                color = if (curSortType == 1) ExtendedTheme.colors.onPrimary else glassContentColor().copy(alpha = 0.78f),
                             )
                         }
                     }
@@ -2688,12 +2750,22 @@ fun PostCard(
                             // render as delivered, and tapping one -- or the
                             // view-all footer -- opens the glass sub-posts
                             // sheet (the onOpenSubPosts wiring above).
+                            // Use a subtle black overlay over the card surface so dark mode
+                            // stays slightly darker than the card (~#181818 on ~#222222) rather
+                            // than dropping to pure #000000, while light mode matches ~#F1F1F1
+                            // (aligned with Miuix surfaceContainerHigh #F0F0F0 over #FFFFFF).
+                            val isDarkSurface = ExtendedTheme.colors.text.luminance() > 0.5f
+                            val subPostContainerColor = if (isDarkSurface) {
+                                Color.Black.copy(alpha = 0.28f)
+                            } else {
+                                Color.Black.copy(alpha = 0.055f)
+                            }
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .then(paddingModifier)
                                     .clip(g2Rounded(16.dp))
-                                    .background(ExtendedTheme.colors.background)
+                                    .background(subPostContainerColor)
                                     .padding(start = 10.dp, top = 10.dp, end = 10.dp, bottom = 10.dp)
                             ) {
                                 Column(

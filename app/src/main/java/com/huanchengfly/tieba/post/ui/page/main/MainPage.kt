@@ -450,7 +450,7 @@ private fun BoxScope.MainBottomBarOverlay(
             ProgressiveBlurEdge(
                 backdrop = backdrop,
                 isTop = false,
-                height = 124.dp,
+                height = 108.dp,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
             Row(
@@ -460,7 +460,7 @@ private fun BoxScope.MainBottomBarOverlay(
                     .windowInsetsPadding(
                         WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
                     )
-                    .padding(start = 18.dp, end = 18.dp, bottom = 10.dp),
+                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

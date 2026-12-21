@@ -458,6 +458,9 @@ fun BottomNavigationDivider(
  */
 val FloatingBarClearance: Dp = 104.dp
 
+/** Shared height for the floating bottom capsule and adjacent search circle so both stay flush. */
+internal val FloatingDockHeight: Dp = 56.dp
+
 @OptIn(ExperimentalAnimationGraphicsApi::class)
 @Composable
 fun BottomNavigation(
@@ -474,14 +477,6 @@ fun BottomNavigation(
     // custom AGSL liquid lens in GlassMaterial.kt, shadow drawn outside
     // the glass clip) and an inner translucent slider driven by ONE
     // continuous Animatable position, moved only in the layout phase.
-    // Phase 55/56 tried Miuix's own backdrop plumbing (bdFun port);
-    // on the user's GPU its internal blur grading rendered a fixed
-    // dusty gray that ignored every tint/saturation parameter, while
-    // the Kyant pipeline beside it (search button) stayed vivid.
-    // Phase 57 (user choice): back to Kyant Backdrop for the base,
-    // keeping the advanced-material tint. Phase 58 (user call): the
-    // refraction shader is gone -- its band edge read as a visible
-    // seam across the bar; plain frosted glass only.
     // Classic fallback (backdrop == null or liquid glass switched
     // off): flat surface color + underline indicator, same motion and
     // gestures, no glass at all.
@@ -490,11 +485,11 @@ fun BottomNavigation(
     val glassTint = advancedGlassTint(0.4f)
     val selectedColor = MiuixTheme.colorScheme.primary
     val unselectedColor = if (isTranslucentTheme()) {
-        glassContentColor().copy(alpha = 0.78f)
+        glassContentColor().copy(alpha = 0.84f)
     } else if (isDark) {
-        Color.White.copy(alpha = 0.80f)
+        Color.White.copy(alpha = 0.88f)
     } else {
-        MiuixTheme.colorScheme.onSurface.copy(alpha = 0.82f)
+        MiuixTheme.colorScheme.onSurfaceSecondary
     }
     val density = LocalDensity.current
     val blurRadiusPx = with(density) { 20.dp.toPx() }
@@ -541,7 +536,7 @@ fun BottomNavigation(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp)
+                .height(FloatingDockHeight)
         ) {
             val panelWidthPx = constraints.maxWidth.toFloat()
             val barWidth = maxWidth
@@ -560,8 +555,6 @@ fun BottomNavigation(
                     .topGlassShadow(isDark, barShape, enabled = !performanceMode)
                     .then(
                         if (!classic) {
-                            // Phase 116: the recipe (was the
-                            // Kyant frosted base).
                             Modifier.miuixRecipeGlass(
                                 backdrop = backdrop!!,
                                 shape = barShape,
@@ -573,7 +566,7 @@ fun BottomNavigation(
                     .clip(barShape)
             ) {
                 val innerHorizontalPadding = 4.dp
-                val innerVerticalPadding = 4.dp
+                val innerVerticalPadding = 3.dp
                 val itemWidth = (barWidth - innerHorizontalPadding * 2) / navigationItems.size
                 val itemWidthPx = with(density) { itemWidth.toPx() }
                 val stretch by animateFloatAsState(
@@ -593,13 +586,17 @@ fun BottomNavigation(
                         )
                 ) {
                 if (!classic) {
-                    // Inner slider: translucent capsule (black 8% on
-                    // light themes, white 14% on dark), inset evenly inside
-                    // the outer capsule to match bottom-target.
+                    // Inner slider aligned with Miuix GlassNavigationIndicator and p2 contrast:
+                    // subtle raised pill over smoked dark glass, crisp soft tint on light frost.
                     val indicatorColor = if (isDark) {
                         Color.White.copy(alpha = 0.14f)
                     } else {
-                        Color.Black.copy(alpha = 0.08f)
+                        Color.Black.copy(alpha = 0.065f)
+                    }
+                    val indicatorBorder = if (isDark) {
+                        Color.White.copy(alpha = 0.07f)
+                    } else {
+                        Color.Black.copy(alpha = 0.03f)
                     }
                     Box(
                         modifier = Modifier
@@ -619,6 +616,7 @@ fun BottomNavigation(
                             }
                             .clip(G2Capsule)
                             .background(indicatorColor)
+                            .border(0.5.dp, indicatorBorder, G2Capsule)
                     )
                 } else {
                     // Classic fallback indicator: a simple underline.
@@ -745,18 +743,15 @@ fun BottomNavigation(
                                         imageVector = navigationItem.icon(),
                                         contentDescription = navigationItem.title(selected),
                                         tint = contentColor,
-                                        modifier = Modifier.size(24.dp),
+                                        modifier = Modifier.size(22.dp),
                                     )
                                     if (navigationItem.badge) {
                                         if (navigationItem.badgeText.isNullOrEmpty()) {
-                                            // Phase 204: a small dot in
-                                            // the theme primary, which
-                                            // follows dynamic color.
                                             Box(
                                                 modifier = Modifier
                                                     .align(Alignment.TopEnd)
-                                                    .offset(x = 6.dp, y = (-2).dp)
-                                                    .size(8.dp)
+                                                    .offset(x = 5.dp, y = (-2).dp)
+                                                    .size(7.dp)
                                                     .clip(CircleShape)
                                                     .background(MiuixTheme.colorScheme.primary),
                                             )
@@ -764,11 +759,9 @@ fun BottomNavigation(
                                             Box(
                                                 modifier = Modifier
                                                     .align(Alignment.TopEnd)
-                                                    .offset(x = 8.dp, y = (-2).dp)
-                                                    // Phase 235: true
-                                                    // circle, bdFun style.
-                                                    .height(16.dp)
-                                                    .widthIn(min = 16.dp)
+                                                    .offset(x = 9.dp, y = (-3).dp)
+                                                    .height(15.dp)
+                                                    .widthIn(min = 15.dp)
                                                     .clip(CircleShape)
                                                     .background(MiuixTheme.colorScheme.primary)
                                                     .padding(horizontal = 4.dp),
@@ -778,6 +771,8 @@ fun BottomNavigation(
                                                     text = navigationItem.badgeText ?: "",
                                                     color = MiuixTheme.colorScheme.onPrimary,
                                                     fontSize = 9.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    lineHeight = 10.sp,
                                                     textAlign = TextAlign.Center,
                                                 )
                                             }
@@ -788,9 +783,9 @@ fun BottomNavigation(
                                 Text(
                                     text = navigationItem.title(selected),
                                     color = contentColor,
-                                    fontSize = 11.sp,
+                                    fontSize = 10.sp,
                                     lineHeight = 12.sp,
-                                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                     maxLines = 1,
                                 )
                             }
@@ -832,9 +827,16 @@ fun FloatingSearchButton(
         animationSpec = spring(dampingRatio = 0.5f, stiffness = 600f),
         label = "floatingSearchButtonScale",
     )
+    val iconTint = if (isTranslucentTheme()) {
+        glassContentColor().copy(alpha = 0.90f)
+    } else if (isDark) {
+        Color.White.copy(alpha = 0.92f)
+    } else {
+        MiuixTheme.colorScheme.onSurface.copy(alpha = 0.86f)
+    }
     Box(
         modifier = modifier
-            .size(54.dp)
+            .size(FloatingDockHeight)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -847,7 +849,7 @@ fun FloatingSearchButton(
                         shape = G2Capsule,
                     )
                 } else {
-                    Modifier.background(glassTintColor(0.92f), G2Capsule)
+                    Modifier.background(MiuixTheme.colorScheme.surfaceContainer, G2Capsule)
                 }
             )
             .clip(G2Capsule)
@@ -863,8 +865,8 @@ fun FloatingSearchButton(
         Icon(
             imageVector = Icons.Rounded.Search,
             contentDescription = stringResource(id = R.string.title_search),
-            tint = glassContentColor().copy(alpha = 0.88f),
-            modifier = Modifier.size(22.dp),
+            tint = iconTint,
+            modifier = Modifier.size(24.dp),
         )
     }
 }
