@@ -5,6 +5,11 @@ import com.huanchengfly.tieba.post.ui.common.advancedGlassTint
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.Animatable
@@ -28,6 +33,7 @@ import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.ProvideNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.SearchPageDestination
+import com.huanchengfly.tieba.post.ui.page.main.LocalFloatingBarsVisible
 import com.huanchengfly.tieba.post.ui.page.main.LocalShowBottomBar
 import com.huanchengfly.tieba.post.ui.page.main.notifications.list.NotificationsListPage
 import com.huanchengfly.tieba.post.ui.page.message.PrivateConversationList
@@ -237,22 +243,39 @@ fun NotificationsPage(
                 pages[it].second()
             }
         }
-        // Phase 37: progressive blur edge under the floating tabs.
+        // Phase 37: progressive blur edge stays visible even while the floating tabs hide.
         ProgressiveBlurEdge(
             backdrop = notificationsMiuixBackdrop,
             isTop = true,
             height = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 76.dp,
             modifier = Modifier.align(Alignment.TopCenter),
         )
-        FloatingNotificationsTabs(
-            pagerState = pagerState,
-            pages = pages,
-            backdrop = notificationsMiuixBackdrop,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(top = 8.dp)
-        )
+        val floatingBarsVisible = LocalFloatingBarsVisible.current
+        AnimatedVisibility(
+            visible = floatingBarsVisible.value,
+            enter = fadeIn(
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+            ) + slideInVertically(
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                initialOffsetY = { -it },
+            ),
+            exit = fadeOut(
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+            ) + slideOutVertically(
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                targetOffsetY = { -it },
+            ),
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
+            FloatingNotificationsTabs(
+                pagerState = pagerState,
+                pages = pages,
+                backdrop = notificationsMiuixBackdrop,
+                modifier = Modifier
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(top = 8.dp),
+            )
+        }
     }
 }
 /**

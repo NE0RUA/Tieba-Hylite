@@ -1,5 +1,10 @@
 package com.huanchengfly.tieba.post.ui.page.main.explore
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,6 +40,7 @@ import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.common.ProgressiveBlurEdge
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.SearchPageDestination
+import com.huanchengfly.tieba.post.ui.page.main.LocalFloatingBarsVisible
 import com.huanchengfly.tieba.post.ui.page.main.LocalShowBottomBar
 import com.huanchengfly.tieba.post.ui.page.main.explore.concern.ConcernPage
 import com.huanchengfly.tieba.post.ui.page.main.explore.hot.HotPage
@@ -371,21 +377,38 @@ fun ExplorePage() {
                 pages[it].content()
             }
         }
-        // Phase 37: progressive blur edge under the floating tabs.
+        // Phase 37: progressive blur edge stays visible even while the floating tabs hide.
         ProgressiveBlurEdge(
             backdrop = exploreMiuixBackdrop,
             isTop = true,
             height = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 76.dp,
             modifier = Modifier.align(Alignment.TopCenter),
         )
-        FloatingExploreTabs(
-            pagerState = pagerState,
-            pages = pages,
-            backdrop = exploreMiuixBackdrop,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(top = 8.dp)
-        )
+        val floatingBarsVisible = LocalFloatingBarsVisible.current
+        AnimatedVisibility(
+            visible = floatingBarsVisible.value,
+            enter = fadeIn(
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+            ) + slideInVertically(
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                initialOffsetY = { -it },
+            ),
+            exit = fadeOut(
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+            ) + slideOutVertically(
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                targetOffsetY = { -it },
+            ),
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
+            FloatingExploreTabs(
+                pagerState = pagerState,
+                pages = pages,
+                backdrop = exploreMiuixBackdrop,
+                modifier = Modifier
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(top = 8.dp),
+            )
+        }
     }
 }

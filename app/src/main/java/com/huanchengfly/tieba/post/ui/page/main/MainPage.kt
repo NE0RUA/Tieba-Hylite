@@ -102,6 +102,9 @@ import com.huanchengfly.tieba.post.utils.AccountUtil.LocalAccount
 
 val LocalShowBottomBar = compositionLocalOf<() -> Unit> { {} }
 
+/** Shared scroll-driven visibility state for the floating bottom dock and in-pager top pill tabs. */
+val LocalFloatingBarsVisible = compositionLocalOf<State<Boolean>> { mutableStateOf(true) }
+
 @Composable
 private fun NavigationWrapper(
     currentPosition: Int,
@@ -347,7 +350,10 @@ fun MainPage(
         )
     }
     ProvideNavigator(navigator = navigator) {
-        CompositionLocalProvider(LocalShowBottomBar provides showBottomBar) {
+        CompositionLocalProvider(
+            LocalShowBottomBar provides showBottomBar,
+            LocalFloatingBarsVisible provides bottomBarVisibleState,
+        ) {
         NavigationWrapper(
             currentPosition = pagerState.currentPage,
             onChangePosition = { coroutineScope.launch { pagerState.animateScrollToPage(it) } },

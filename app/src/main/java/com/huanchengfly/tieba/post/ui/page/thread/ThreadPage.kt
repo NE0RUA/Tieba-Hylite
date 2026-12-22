@@ -8,6 +8,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -82,12 +83,15 @@ import com.huanchengfly.tieba.post.ui.common.g2Rounded
 import com.huanchengfly.tieba.post.ui.common.hyperCardColors
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 import androidx.compose.material.rememberModalBottomSheetState
 import androidx.compose.material.rememberScaffoldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1598,6 +1602,7 @@ fun ThreadPage(
             }
             var threadBoxTopInRootPx by remember { mutableIntStateOf(0) }
             var lazyListTopInRootPx by remember { mutableIntStateOf(0) }
+            var lazyListOverscrollOffsetPx by remember { mutableFloatStateOf(0f) }
             // Read only in placement/draw lambdas so scrolling triggers zero recompositions.
             val computeSortBarOffsetY: () -> Int = {
                 val layoutInfo = lazyListState.layoutInfo
@@ -1605,19 +1610,21 @@ fun ThreadPage(
                 if (visibleItems.isEmpty()) {
                     -1
                 } else {
-                    val lazyListTopInBoxPx = lazyListTopInRootPx - threadBoxTopInRootPx
+                    val baseListTopInBoxPx = lazyListTopInRootPx - threadBoxTopInRootPx
+                    val effectiveListTopInBoxPx =
+                        baseListTopInBoxPx + lazyListOverscrollOffsetPx.roundToInt()
                     val sortBarItem = visibleItems.firstOrNull { it.key == "SortBarPlaceholder" }
                     when {
                         sortBarItem != null -> {
                             val rawTopPx =
-                                lazyListTopInBoxPx +
+                                effectiveListTopInBoxPx +
                                     layoutInfo.beforeContentPadding +
                                     sortBarItem.offset +
                                     sortBarSlotTopInsetPx
                             max(pinnedSortBarTopPx, rawTopPx)
                         }
                         lazyListState.firstVisibleItemIndex > 1 -> pinnedSortBarTopPx
-                        else -> lazyListTopInBoxPx + layoutInfo.viewportSize.height + 1
+                        else -> baseListTopInBoxPx + layoutInfo.viewportSize.height + 1
                     }
                 }
             }
@@ -1710,13 +1717,17 @@ fun ThreadPage(
                             isEmpty = data.isEmpty(),
                             preloadCount = loadMorePreloadCount,
                         ) {
+                            CompositionLocalProvider(LocalOverscrollFactory provides null) {
                             MyLazyColumn(
                                 state = lazyListState,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .onGloballyPositioned { coords ->
                                         lazyListTopInRootPx = coords.positionInRoot().y.roundToInt()
-                                    },
+                                    }
+                                    .overScrollVertical(
+                                        onOffsetChanged = { lazyListOverscrollOffsetPx = it },
+                                    ),
                                 contentPadding = PaddingValues(
                                     top = threadTopClearance
                                 )
@@ -1918,6 +1929,7 @@ fun ThreadPage(
                                 item(key = "FloatingBarSpacer") {
                                     Spacer(modifier = Modifier.height(120.dp))
                                 }
+                            }
                             }
                         }
 
