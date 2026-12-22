@@ -237,7 +237,10 @@ fun hyperCardColors(): CardColors {
  */
 object ProgressiveBlurDefaults {
     const val BlurRadius: Float = 18f
-    const val Saturation: Float = 1.5f
+    // Keep saturation at 1.0f: miuix-blur applies colorControls before progressiveBlur
+    // uniformly across the entire band rather than ramping it to 1.0f, so any value > 1
+    // creates a sharp horizontal saturation seam at the inner edge over vivid images.
+    const val Saturation: Float = 1.0f
     const val StartFraction: Float = 0f
     const val EndFraction: Float = 1f
     const val Curve: Float = 1f
@@ -286,18 +289,18 @@ fun ProgressiveBlurEdge(
         endFraction = ProgressiveBlurDefaults.EndFraction,
         curve = ProgressiveBlurDefaults.Curve,
     )
-    // The melt into the page background is a separate fade
-    // layer (a plain gradient wash), kept apart from the blur
-    // on purpose: fading out and blurring are different jobs.
+    // Multi-stop ease-out wash so the tint reaches zero gently with no visible edge.
     val tintBrush = if (isTop) {
         Brush.verticalGradient(
             0f to bg.copy(alpha = ProgressiveBlurDefaults.MeltAlpha),
-            1f to bg.copy(alpha = 0f)
+            0.55f to bg.copy(alpha = ProgressiveBlurDefaults.MeltAlpha * 0.35f),
+            1f to bg.copy(alpha = 0f),
         )
     } else {
         Brush.verticalGradient(
             0f to bg.copy(alpha = 0f),
-            1f to bg.copy(alpha = ProgressiveBlurDefaults.MeltAlpha)
+            0.45f to bg.copy(alpha = ProgressiveBlurDefaults.MeltAlpha * 0.35f),
+            1f to bg.copy(alpha = ProgressiveBlurDefaults.MeltAlpha),
         )
     }
     val edgeHeight = height * ProgressiveBlurDefaults.RangeScale
@@ -320,6 +323,7 @@ fun ProgressiveBlurEdge(
                             ProgressiveBlurDefaults.BlurRadius
                         },
                         gradient = gradient,
+                        noiseCoefficient = 0f,
                         colors = BlurColors(
                             saturation = if (translucent) {
                                 ProgressiveBlurDefaults.SaturationTranslucent
