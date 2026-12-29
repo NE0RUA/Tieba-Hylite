@@ -226,6 +226,7 @@ class ThreadViewModel @Inject constructor() :
                     ThreadPartialChange.LoadFirstPage.Success(
                         response.data_.thread.title,
                         response.data_.thread.author,
+                        firstPost,
                         notFirstPosts.map { PostItemData(it.wrapImmutable()) },
                         response.data_.thread,
                         response.data_.page.current_page,
@@ -717,27 +718,36 @@ sealed interface ThreadUiIntent : UiIntent {
 sealed interface ThreadPartialChange : PartialChange<ThreadUiState> {
     sealed class Init : ThreadPartialChange {
         override fun reduce(oldState: ThreadUiState): ThreadUiState = when (this) {
-            is Success -> oldState.copy(
-                isRefreshing = true,
-                isError = false,
-                error = null,
-                title = title,
-                author = if (author != null) wrapImmutable(author) else null,
-                threadInfo = threadInfo?.wrapImmutable(),
-                firstPost = if (threadInfo != null && author != null)
-                    wrapImmutable(
-                        Post(
-                            title = title,
-                            author = author,
-                            floor = 1,
-                            time = threadInfo.createTime
-                        )
-                    ) else null,
-                firstPostContentRenders = firstPostContentRenders.toImmutableList(),
-                postId = postId,
-                seeLz = seeLz,
-                sortType = sortType,
-            )
+            is Success -> if (
+                oldState.firstPost != null ||
+                oldState.data.isNotEmpty() ||
+                oldState.forum != null ||
+                oldState.isError
+            ) {
+                oldState
+            } else {
+                oldState.copy(
+                    isRefreshing = true,
+                    isError = false,
+                    error = null,
+                    title = title,
+                    author = if (author != null) wrapImmutable(author) else null,
+                    threadInfo = threadInfo?.wrapImmutable(),
+                    firstPost = if (threadInfo != null && author != null)
+                        wrapImmutable(
+                            Post(
+                                title = title,
+                                author = author,
+                                floor = 1,
+                                time = threadInfo.createTime
+                            )
+                        ) else null,
+                    firstPostContentRenders = firstPostContentRenders.toImmutableList(),
+                    postId = postId,
+                    seeLz = seeLz,
+                    sortType = sortType,
+                )
+            }
 
             is Failure -> oldState.copy(
                 isError = true,
@@ -834,6 +844,7 @@ sealed interface ThreadPartialChange : PartialChange<ThreadUiState> {
                 error = null,
                 title = title,
                 author = wrapImmutable(author),
+                firstPost = if (firstPost != null) wrapImmutable(firstPost) else oldState.firstPost,
                 data = data.toImmutableList(),
                 threadInfo = threadInfo.wrapImmutable(),
                 currentPageMin = currentPage,
@@ -862,6 +873,7 @@ sealed interface ThreadPartialChange : PartialChange<ThreadUiState> {
         data class Success(
             val title: String,
             val author: User,
+            val firstPost: Post?,
             val data: List<PostItemData>,
             val threadInfo: ThreadInfo,
             val currentPage: Int,
@@ -1397,7 +1409,7 @@ sealed interface ThreadPartialChange : PartialChange<ThreadUiState> {
 }
 
 data class ThreadUiState(
-    val isRefreshing: Boolean = false,
+    val isRefreshing: Boolean = true,
     val isLoadingMore: Boolean = false,
     val isLoadingLatestReply: Boolean = false,
     val isError: Boolean = false,

@@ -23,6 +23,10 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -82,6 +86,7 @@ import com.huanchengfly.tieba.post.components.ClipBoardLink
 import com.huanchengfly.tieba.post.components.ClipBoardLinkDetector
 import com.huanchengfly.tieba.post.components.ClipBoardThreadLink
 import com.huanchengfly.tieba.post.services.NotifyJobService
+import com.huanchengfly.tieba.post.ui.common.hie.HieSpringSpecs
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.huanchengfly.tieba.post.ui.page.NavGraphs
@@ -569,7 +574,7 @@ class MainActivityV2 : BaseComposeActivity() {
                 ) {
                     ModalBottomSheetLayout(
                         bottomSheetNavigator = navigator,
-                        sheetShape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
+                        sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                         sheetBackgroundColor = ExtendedTheme.colors.windowBackground,
                         scrimColor = Color.Black.copy(alpha = 0.32f),
                     ) {
@@ -678,10 +683,7 @@ class MainActivityV2 : BaseComposeActivity() {
 }
 
 private object TiebaNavHostDefaults {
-    private val AnimationSpec = spring(
-        stiffness = Spring.StiffnessMediumLow,
-        visibilityThreshold = IntOffset.VisibilityThreshold
-    )
+    private const val RECEDE_SCALE = 0.935f
 
     @Composable
     @OptIn(ExperimentalMaterialApi::class, ExperimentalAnimationApi::class)
@@ -691,28 +693,40 @@ private object TiebaNavHostDefaults {
             enterTransition = {
                 slideIntoContainer(
                     AnimatedContentTransitionScope.SlideDirection.Start,
-                    animationSpec = AnimationSpec,
+                    animationSpec = HieSpringSpecs.OneShotExpandOffset,
                     initialOffset = { it }
-                )
+                ) + fadeIn(animationSpec = HieSpringSpecs.OneShotExpandFloat)
             },
             exitTransition = {
                 slideOutOfContainer(
                     AnimatedContentTransitionScope.SlideDirection.End,
-                    animationSpec = AnimationSpec,
-                    targetOffset = { -it }
+                    animationSpec = HieSpringSpecs.OneShotExpandOffset,
+                    targetOffset = { -it / 4 }
+                ) + scaleOut(
+                    targetScale = RECEDE_SCALE,
+                    animationSpec = HieSpringSpecs.OneShotExpandFloat,
+                ) + fadeOut(
+                    targetAlpha = 0.84f,
+                    animationSpec = HieSpringSpecs.OneShotExpandFloat,
                 )
             },
             popEnterTransition = {
                 slideIntoContainer(
                     AnimatedContentTransitionScope.SlideDirection.Start,
-                    animationSpec = AnimationSpec,
-                    initialOffset = { -it }
+                    animationSpec = HieSpringSpecs.OneShotCollapseOffset,
+                    initialOffset = { -it / 4 }
+                ) + scaleIn(
+                    initialScale = RECEDE_SCALE,
+                    animationSpec = HieSpringSpecs.OneShotCollapseFloat,
+                ) + fadeIn(
+                    initialAlpha = 0.84f,
+                    animationSpec = HieSpringSpecs.OneShotCollapseFloat,
                 )
             },
             popExitTransition = {
                 slideOutOfContainer(
                     AnimatedContentTransitionScope.SlideDirection.End,
-                    animationSpec = AnimationSpec,
+                    animationSpec = HieSpringSpecs.OneShotCollapseOffset,
                     targetOffset = { it }
                 )
             },
@@ -722,7 +736,7 @@ private object TiebaNavHostDefaults {
     @OptIn(ExperimentalMaterialApi::class)
     @Composable
     fun rememberBottomSheetNavigator(): BottomSheetNavigator = rememberBottomSheetNavigator(
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = HieSpringSpecs.SmoothFloat,
         skipHalfExpanded = true
     )
 }

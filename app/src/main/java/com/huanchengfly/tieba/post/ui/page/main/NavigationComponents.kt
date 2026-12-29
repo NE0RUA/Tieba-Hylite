@@ -114,8 +114,14 @@ import com.huanchengfly.tieba.post.ui.common.glassTintColor
 import com.huanchengfly.tieba.post.ui.common.advancedGlassTint
 import com.huanchengfly.tieba.post.ui.common.glassContentColor
 import com.huanchengfly.tieba.post.ui.common.isTranslucentTheme
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import cn.hie.engine.HieCurves
+import cn.hie.engine.HieGlassShadowPreset
 import com.huanchengfly.tieba.post.ui.common.G2Capsule
 import com.huanchengfly.tieba.post.ui.common.LIQUID_GLASS_ENABLED
+import com.huanchengfly.tieba.post.ui.common.hie.HieSpringSpecs
 
 enum class LayoutType {
     HEADER, CONTENT
@@ -523,10 +529,7 @@ fun BottomNavigation(
 
     val indicatorPressScale by animateFloatAsState(
         targetValue = if (motion.isPressed) FloatingTabMotionDefaults.PressedScale else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
+        animationSpec = HieSpringSpecs.LiquidLensFloat,
         label = "teakBarIndicatorPressScale",
     )
 
@@ -545,18 +548,25 @@ fun BottomNavigation(
                 modifier = Modifier
                     .fillMaxSize()
                     .offset {
-                        val dragFraction = floatingTabPanelDragFraction(
-                            directPanelDragOffset ?: panelReturnOffset.value, panelWidthPx,
-                        )
-                        val offsetPx = FloatingTabMotionDefaults.MaximumPanelOffsetDp.dp.toPx() *
-                            sign(dragFraction) * EaseOut.transform(abs(dragFraction))
+                        val rawOffsetPx = directPanelDragOffset ?: panelReturnOffset.value
+                        val maxOffsetPx = FloatingTabMotionDefaults.MaximumPanelOffsetDp.dp.toPx()
+                        val rubberFraction = if (panelWidthPx > 0f) {
+                            HieCurves.rubberBand(
+                                offset = rawOffsetPx,
+                                dimension = panelWidthPx,
+                                coefficient = 0.55f,
+                            ) / panelWidthPx
+                        } else {
+                            0f
+                        }
+                        val offsetPx = maxOffsetPx * rubberFraction.coerceIn(-1f, 1f)
                         IntOffset(offsetPx.roundToInt(), 0)
                     }
                     .topGlassShadow(isDark, barShape, enabled = !performanceMode)
                     .then(
                         if (!classic) {
                             Modifier.miuixRecipeGlass(
-                                backdrop = backdrop!!,
+                                backdrop = backdrop,
                                 shape = barShape,
                             )
                         } else {
@@ -564,6 +574,27 @@ fun BottomNavigation(
                         }
                     )
                     .clip(barShape)
+                    .drawWithContent {
+                        drawContent()
+                        if (!classic && (motion.isPressed || motion.isDragging)) {
+                            val itemW = (size.width - 8.dp.toPx()) / navigationItems.size.coerceAtLeast(1)
+                            val cx = 4.dp.toPx() + (motion.visualPosition + 0.5f) * itemW
+                            val cy = size.height * 0.5f
+                            val radius = size.height * 1.45f
+                            val sheenAlpha = if (isDark) 0.16f else 0.28f
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    0f to Color.White.copy(alpha = sheenAlpha),
+                                    0.55f to Color.White.copy(alpha = sheenAlpha * 0.30f),
+                                    1f to Color.Transparent,
+                                    center = Offset(cx, cy),
+                                    radius = radius,
+                                ),
+                                radius = radius,
+                                center = Offset(cx, cy),
+                            )
+                        }
+                    }
             ) {
                 val innerHorizontalPadding = 4.dp
                 val innerVerticalPadding = 3.dp
@@ -571,10 +602,7 @@ fun BottomNavigation(
                 val itemWidthPx = with(density) { itemWidth.toPx() }
                 val stretch by animateFloatAsState(
                     targetValue = floatingTabStretch(motion.velocityPxPerSecond, itemWidthPx),
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessHigh,
-                    ),
+                    animationSpec = HieSpringSpecs.InteractiveTrackFloat,
                     label = "teakBarIndicatorStretch",
                 )
                 Box(
@@ -696,11 +724,7 @@ fun BottomNavigation(
                                     directPanelDragOffset = null
                                     panelReturnOffset.animateTo(
                                         targetValue = 0f,
-                                        animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioNoBouncy,
-                                            stiffness = Spring.StiffnessMedium,
-                                            visibilityThreshold = 0.5f,
-                                        ),
+                                        animationSpec = HieSpringSpecs.SmoothFloat,
                                     )
                                 }
                             }
@@ -713,7 +737,7 @@ fun BottomNavigation(
                         val isPressed by interactionSource.collectIsPressedAsState()
                         val pressScale by animateFloatAsState(
                             targetValue = if (isPressed) 0.82f else 1f,
-                            animationSpec = spring(dampingRatio = 0.5f, stiffness = 600f),
+                            animationSpec = HieSpringSpecs.SnappyFloat,
                             label = "bottomBarItemPressScale",
                         )
                         val contentColor = if (selected) selectedColor else unselectedColor
@@ -823,8 +847,8 @@ fun FloatingSearchButton(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.85f else 1f,
-        animationSpec = spring(dampingRatio = 0.5f, stiffness = 600f),
+        targetValue = if (pressed) 0.86f else 1f,
+        animationSpec = HieSpringSpecs.DockStackFloat,
         label = "floatingSearchButtonScale",
     )
     val iconTint = if (isTranslucentTheme()) {
@@ -841,7 +865,12 @@ fun FloatingSearchButton(
                 scaleX = scale
                 scaleY = scale
             }
-            .topGlassShadow(isDark, G2Capsule, enabled = !performanceMode)
+            .topGlassShadow(
+                isDark = isDark,
+                shape = G2Capsule,
+                enabled = !performanceMode,
+                preset = HieGlassShadowPreset.BALANCED_DIFFUSE,
+            )
             .then(
                 if (backdrop != null) {
                     Modifier.miuixRecipeGlass(

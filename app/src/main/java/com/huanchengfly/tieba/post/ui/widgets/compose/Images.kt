@@ -4,8 +4,8 @@ import android.content.Context
 import android.graphics.Color
 import android.util.Log
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import com.huanchengfly.tieba.post.ui.common.hie.HieSpringSpecs
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -129,9 +129,11 @@ private fun PreviewImage(
         LaunchedEffect(showPreview) {
             animProgress.animateTo(
                 if (showPreview) 1f else 0f,
-                animationSpec = spring(
-                    stiffness = Spring.StiffnessMedium,
-                )
+                animationSpec = if (showPreview) {
+                    HieSpringSpecs.OneShotExpandFloat
+                } else {
+                    HieSpringSpecs.OneShotCollapseFloat
+                },
             )
             if (!showPreview) {
                 showFullScreenLayout = false
@@ -159,45 +161,57 @@ private fun PreviewImage(
                 }
             }
 
+            val p = animProgress.value
+            val wProgress = cn.hie.engine.HieScale203.widthProgress(p).coerceIn(0f, 1.08f)
+            val hProgress = cn.hie.engine.HieScale203.heightProgress(p).coerceIn(0f, 1.08f)
+            val cxProgress = cn.hie.engine.HieScale203.horizontalCenter(p).coerceIn(0f, 1.12f)
+            val scrimAlpha = if (showPreview) {
+                cn.hie.engine.HieScale203.criticallyDampedFade(p * (cn.hie.engine.HieScale203.OPEN_MS / 1000f))
+            } else {
+                p
+            }.coerceIn(0f, 1f) * 0.92f
+            val cornerRadiusDp = lerp(6.dp, 0.dp, p.coerceIn(0f, 1f))
+
             Box(
                 modifier = Modifier
-                    .fillMaxSize(),
+                    .fillMaxSize()
+                    .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = scrimAlpha)),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
                     modifier = Modifier
                         .width(
-                            lerp(layoutWidthDp, previewImageWidthDp, animProgress.value)
+                            lerp(layoutWidthDp, previewImageWidthDp, wProgress)
                         )
                         .height(
-                            lerp(layoutHeightDp, previewImageHeightDp, animProgress.value)
+                            lerp(layoutHeightDp, previewImageHeightDp, hProgress)
                         )
                         .absoluteOffset {
                             val layoutOffset = layoutOffsetProvider()
                             val currentLayoutWidthPx = lerp(
                                 layoutWidthPx.toFloat(),
                                 previewImageWidthPx,
-                                animProgress.value
+                                wProgress
                             )
                             val currentLayoutHeightPx = lerp(
                                 layoutHeightPx.toFloat(),
                                 previewImageHeightPx,
-                                animProgress.value
+                                hProgress
                             )
                             IntOffset(
                                 lerp(
                                     layoutOffset.x - (screenCenterX - currentLayoutWidthPx / 2),
                                     0f,
-                                    animProgress.value
+                                    cxProgress
                                 ).toInt(),
                                 lerp(
                                     layoutOffset.y - (screenCenterY - currentLayoutHeightPx / 2 + statusBarHeight / 2),
                                     0f,
-                                    animProgress.value
+                                    p
                                 ).toInt()
                             )
                         }
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(cornerRadiusDp))
                 ) {
                     AsyncImage(
                         request = request,

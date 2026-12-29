@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.CardColors
 import top.yukonga.miuix.kmp.basic.CardDefaults
+import cn.hie.engine.HieHyperMixTint
+import com.huanchengfly.tieba.post.ui.common.hie.applyHieHyperMixTint
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.blur.BlurColors
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
@@ -221,7 +223,10 @@ fun hyperCardColors(): CardColors {
             Color.White.copy(alpha = 0.55f)
         }
     } else {
-        base.copy(alpha = maxOf(base.alpha, 0.94f))
+        base.applyHieHyperMixTint(
+            primary = MiuixTheme.colorScheme.primary,
+            alpha = HieHyperMixTint.CONTAINER_TINT_ALPHA,
+        ).copy(alpha = maxOf(base.alpha, 0.94f))
     }
     return CardDefaults.defaultColors(color = color)
 }

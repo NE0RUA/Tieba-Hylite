@@ -2,7 +2,6 @@ package com.huanchengfly.tieba.post
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
@@ -11,13 +10,14 @@ import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.drawable.Drawable
 import android.os.Build
-import android.os.Process
+import android.util.Log
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.annotation.Keep
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.ui.graphics.toArgb
+import cn.hie.engine.HieHooks
 import com.github.gzuliyujiang.oaid.DeviceID
 import com.github.panpf.sketch.Sketch
 import com.github.panpf.sketch.SketchFactory
@@ -56,6 +56,7 @@ import com.huanchengfly.tieba.post.utils.applicationMetaData
 import com.huanchengfly.tieba.post.utils.packageInfo
 import dagger.hilt.android.HiltAndroidApp
 import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
 
@@ -67,41 +68,33 @@ class App : Application(), SketchFactory {
     @RequiresApi(api = 28)
     private fun setWebViewPath(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val processName = getProcessName(context)
+            val processName = getProcessName()
             if (applicationContext.packageName != processName) { //判断不等于默认进程名称
-                WebView.setDataDirectorySuffix(processName!!)
+                WebView.setDataDirectorySuffix(processName)
             }
         }
-    }
-
-    private fun getProcessName(context: Context): String? {
-        val manager = context.getSystemService(ACTIVITY_SERVICE) as ActivityManager
-        for (processInfo in manager.runningAppProcesses) {
-            if (processInfo.pid == Process.myPid()) {
-                return processInfo.processName
-            }
-        }
-        return null
     }
 
     override fun onCreate() {
         INSTANCE = this
         super.onCreate()
+        HieHooks.logger = { tag, error ->
+            Log.e(tag, "HIE error", error)
+        }
         ClientUtils.init(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             setWebViewPath(this)
         }
         AccountUtil.init(this)
-        Config.init(this)
+        Config.initFast(this)
         val isSelfBuild = applicationMetaData.getBoolean("is_self_build")
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
         ThemeUtils.init(ThemeDelegate)
         registerActivityLifecycleCallbacks(ClipBoardLinkDetector)
         thread {
-            // Phase 207: the OAID (ad id) callback is
-            // not needed for the first frame; register
-            // it off the startup path with the other
-            // deferred inits.
+            // Phase 207: OAID and WebView default UA init are not needed for the
+            // first frame; run them off the startup path with other deferred inits.
+            Config.initAsync(this@App)
             ImageCacheUtil.trimExpiredTemporaryFiles(this@App)
             registerActivityLifecycleCallbacks(OAIDGetter)
             runBlocking { BlockManager.init() }
@@ -159,31 +152,61 @@ class App : Application(), SketchFactory {
     }
 
     object Config {
+        private val asyncStarted = AtomicBoolean(false)
+
+        @Volatile
         var inited: Boolean = false
 
+        @Volatile
         var isOAIDSupported: Boolean = false
+
+        @Volatile
         var statusCode: Int = -200
+
+        @Volatile
         var oaid: String = ""
+
+        @Volatile
         var encodedOAID: String = ""
+
+        @Volatile
         var isTrackLimited: Boolean = false
+
+        @Volatile
         var userAgent: String? = null
+
+        @Volatile
         var appFirstInstallTime: Long = 0L
+
+        @Volatile
         var appLastUpdateTime: Long = 0L
 
-        fun init(context: Context) {
-            if (!inited) {
-                isOAIDSupported = DeviceID.supportedOAID(context)
-                if (isOAIDSupported) {
-                    DeviceID.getOAID(context, OAIDGetter)
-                } else {
-                    statusCode = -200
-                    isTrackLimited = false
-                }
-                userAgent = WebSettings.getDefaultUserAgent(context)
-                appFirstInstallTime = context.packageInfo.firstInstallTime
-                appLastUpdateTime = context.packageInfo.lastUpdateTime
-                inited = true
+        fun initFast(context: Context) {
+            if (appFirstInstallTime == 0L) {
+                val info = context.packageInfo
+                appFirstInstallTime = info.firstInstallTime
+                appLastUpdateTime = info.lastUpdateTime
             }
+        }
+
+        fun initAsync(context: Context) {
+            if (!asyncStarted.compareAndSet(false, true)) return
+            isOAIDSupported = DeviceID.supportedOAID(context)
+            if (isOAIDSupported) {
+                DeviceID.getOAID(context, OAIDGetter)
+            } else {
+                statusCode = -200
+                isTrackLimited = false
+            }
+            runCatching { WebSettings.getDefaultUserAgent(context) }
+                .getOrNull()
+                ?.let { userAgent = it }
+            inited = true
+        }
+
+        fun init(context: Context) {
+            initFast(context)
+            initAsync(context)
         }
     }
 
@@ -801,19 +824,17 @@ class App : Application(), SketchFactory {
             val gifAnimatedFactory = GifAnimatedDrawableDecoder.Factory()
             val webpAnimatedFactory = WebpAnimatedDrawableDecoder.Factory()
             val heifAnimatedFactory = HeifAnimatedDrawableDecoder.Factory()
-            //兼容单帧动图
-            fun wrapDecoder(factory: DrawableDecoder.Factory) = object : DrawableDecoder.Factory {
+            //兼容单帧动图：仅匹配自身 MIME 并通过无栈异常在解码头信息后立即中止，避免静态图多次完整解码
+            fun wrapDecoder(
+                targetMimeType: String,
+                factory: DrawableDecoder.Factory,
+            ) = object : DrawableDecoder.Factory {
                 override fun create(
                     sketch: Sketch,
                     requestContext: RequestContext,
                     fetchResult: FetchResult
                 ): DrawableDecoder? {
-                    val animatedMimeTypes = setOf("image/gif", "image/webp", "image/heif")
-                    if (fetchResult.mimeType !in animatedMimeTypes) return factory.create(
-                        sketch,
-                        requestContext,
-                        fetchResult
-                    )
+                    if (fetchResult.mimeType != targetMimeType) return null
 
                     val dataSource = fetchResult.dataSource
 
@@ -849,14 +870,19 @@ class App : Application(), SketchFactory {
 
                         if (source != null) {
                             var animated = false
-                            ImageDecoder.decodeDrawable(source) { _, info, _ ->
-                                animated = info.isAnimated
+                            try {
+                                ImageDecoder.decodeDrawable(source) { _, info, _ ->
+                                    animated = info.isAnimated
+                                    throw HeaderPeekAbort
+                                }
+                            } catch (_: HeaderPeekAbort) {
+                                // Expected fast abort right after reading image header.
                             }
                             animated
                         } else {
                             false
                         }
-                    } catch (e: Throwable) {
+                    } catch (_: Throwable) {
                         false
                     }
 
@@ -868,11 +894,13 @@ class App : Application(), SketchFactory {
                 }
             }
 
-            addDrawableDecoder(wrapDecoder(gifAnimatedFactory))
-            addDrawableDecoder(wrapDecoder(webpAnimatedFactory))
-            addDrawableDecoder(wrapDecoder(heifAnimatedFactory))
+            addDrawableDecoder(wrapDecoder("image/gif", gifAnimatedFactory))
+            addDrawableDecoder(wrapDecoder("image/webp", webpAnimatedFactory))
+            addDrawableDecoder(wrapDecoder("image/heif", heifAnimatedFactory))
 
             addDrawableDecoder(GifMovieDrawableDecoder.Factory())
         }
     }.build()
+
+    private object HeaderPeekAbort : RuntimeException(null, null, false, false)
 }

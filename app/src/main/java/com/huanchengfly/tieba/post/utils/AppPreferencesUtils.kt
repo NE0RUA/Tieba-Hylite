@@ -2,6 +2,7 @@ package com.huanchengfly.tieba.post.utils
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -10,43 +11,66 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.huanchengfly.tieba.post.dataStore
-import com.huanchengfly.tieba.post.getBoolean
-import com.huanchengfly.tieba.post.getFloat
-import com.huanchengfly.tieba.post.getInt
-import com.huanchengfly.tieba.post.getLong
-import com.huanchengfly.tieba.post.getString
 import com.huanchengfly.tieba.post.utils.ThemeUtil.TRANSLUCENT_THEME_LIGHT
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.lang.ref.WeakReference
+import kotlinx.coroutines.runBlocking
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
 
 open class AppPreferencesUtils private constructor(ctx: Context) {
     companion object {
+        @Volatile
         private var instance: AppPreferencesUtils? = null
 
         fun getInstance(context: Context): AppPreferencesUtils {
-            return instance ?: AppPreferencesUtils(context).also {
-                instance = it
+            return instance ?: synchronized(this) {
+                instance ?: AppPreferencesUtils(context).also {
+                    instance = it
+                }
             }
         }
     }
 
-    private val contextWeakReference: WeakReference<Context> = WeakReference(ctx)
-
-    private val context: Context
-        get() = contextWeakReference.get()!!
+    private val appContext: Context = ctx.applicationContext ?: ctx
 
     private val preferencesDataStore: DataStore<Preferences>
-        get() = context.dataStore
+        get() = appContext.dataStore
 
     private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+
+    @Volatile
+    private var cachedPrefs: Preferences? = null
+
+    init {
+        coroutineScope.launch {
+            preferencesDataStore.data.collect { prefs ->
+                cachedPrefs = prefs
+            }
+        }
+    }
+
+    private fun currentPrefs(): Preferences {
+        cachedPrefs?.let { return it }
+        return synchronized(this) {
+            cachedPrefs ?: runBlocking { preferencesDataStore.data.first() }.also {
+                cachedPrefs = it
+            }
+        }
+    }
+
+    private fun updateCache(transform: (MutablePreferences) -> Unit) {
+        synchronized(this) {
+            val base = cachedPrefs ?: return
+            val copy = base.toMutablePreferences()
+            transform(copy)
+            cachedPrefs = copy
+        }
+    }
 
     var userLikeLastRequestUnix by DataStoreDelegates.long(defaultValue = 0L)
 
@@ -227,24 +251,13 @@ open class AppPreferencesUtils private constructor(ctx: Context) {
             defaultValue: Int = 0,
             key: String? = null
         ) = object : ReadWriteProperty<AppPreferencesUtils, Int> {
-            private var prefValue = defaultValue
-            private var initialized = false
+            private var cachedKey: Preferences.Key<Int>? = key?.let(::intPreferencesKey)
+
+            private fun prefKey(property: KProperty<*>): Preferences.Key<Int> =
+                cachedKey ?: intPreferencesKey(property.name).also { cachedKey = it }
 
             override fun getValue(thisRef: AppPreferencesUtils, property: KProperty<*>): Int {
-                val finalKey = key ?: property.name
-                if (!initialized) {
-                    initialized = true
-                    prefValue = thisRef.preferencesDataStore.getInt(finalKey, defaultValue)
-                    thisRef.coroutineScope.launch {
-                        thisRef.preferencesDataStore.data
-                            .map { it[intPreferencesKey(finalKey)] }
-                            .distinctUntilChanged()
-                            .collect {
-                                prefValue = it ?: defaultValue
-                            }
-                    }
-                }
-                return prefValue
+                return thisRef.currentPrefs()[prefKey(property)] ?: defaultValue
             }
 
             override fun setValue(
@@ -252,10 +265,11 @@ open class AppPreferencesUtils private constructor(ctx: Context) {
                 property: KProperty<*>,
                 value: Int
             ) {
-                prefValue = value
+                val targetKey = prefKey(property)
+                thisRef.updateCache { it[targetKey] = value }
                 thisRef.coroutineScope.launch {
                     thisRef.preferencesDataStore.edit {
-                        it[intPreferencesKey(key ?: property.name)] = value
+                        it[targetKey] = value
                     }
                 }
             }
@@ -265,25 +279,13 @@ open class AppPreferencesUtils private constructor(ctx: Context) {
             defaultValue: String? = null,
             key: String? = null
         ) = object : ReadWriteProperty<AppPreferencesUtils, String?> {
-            private var prefValue = defaultValue
-            private var initialized = false
+            private var cachedKey: Preferences.Key<String>? = key?.let(::stringPreferencesKey)
+
+            private fun prefKey(property: KProperty<*>): Preferences.Key<String> =
+                cachedKey ?: stringPreferencesKey(property.name).also { cachedKey = it }
 
             override fun getValue(thisRef: AppPreferencesUtils, property: KProperty<*>): String? {
-                val finalKey = key ?: property.name
-                if (!initialized) {
-                    initialized = true
-                    prefValue = thisRef.preferencesDataStore.getString(finalKey)
-                        ?: defaultValue
-                    thisRef.coroutineScope.launch {
-                        thisRef.preferencesDataStore.data
-                            .map { it[stringPreferencesKey(finalKey)] }
-                            .distinctUntilChanged()
-                            .collect {
-                                prefValue = it ?: defaultValue
-                            }
-                    }
-                }
-                return prefValue
+                return thisRef.currentPrefs()[prefKey(property)] ?: defaultValue
             }
 
             override fun setValue(
@@ -291,13 +293,20 @@ open class AppPreferencesUtils private constructor(ctx: Context) {
                 property: KProperty<*>,
                 value: String?
             ) {
-                prefValue = value
+                val targetKey = prefKey(property)
+                thisRef.updateCache {
+                    if (value == null) {
+                        it.remove(targetKey)
+                    } else {
+                        it[targetKey] = value
+                    }
+                }
                 thisRef.coroutineScope.launch {
                     thisRef.preferencesDataStore.edit {
                         if (value == null) {
-                            it.remove(stringPreferencesKey(key ?: property.name))
+                            it.remove(targetKey)
                         } else {
-                            it[stringPreferencesKey(key ?: property.name)] = value
+                            it[targetKey] = value
                         }
                     }
                 }
@@ -308,25 +317,13 @@ open class AppPreferencesUtils private constructor(ctx: Context) {
             defaultValue: Float = 0F,
             key: String? = null
         ) = object : ReadWriteProperty<AppPreferencesUtils, Float> {
-            private var prefValue = defaultValue
-            private var initialized = false
+            private var cachedKey: Preferences.Key<Float>? = key?.let(::floatPreferencesKey)
+
+            private fun prefKey(property: KProperty<*>): Preferences.Key<Float> =
+                cachedKey ?: floatPreferencesKey(property.name).also { cachedKey = it }
 
             override fun getValue(thisRef: AppPreferencesUtils, property: KProperty<*>): Float {
-                val finalKey = key ?: property.name
-                if (!initialized) {
-                    initialized = true
-                    prefValue =
-                        thisRef.preferencesDataStore.getFloat(finalKey, defaultValue)
-                    thisRef.coroutineScope.launch {
-                        thisRef.preferencesDataStore.data
-                            .map { it[floatPreferencesKey(finalKey)] }
-                            .distinctUntilChanged()
-                            .collect {
-                                prefValue = it ?: defaultValue
-                            }
-                    }
-                }
-                return prefValue
+                return thisRef.currentPrefs()[prefKey(property)] ?: defaultValue
             }
 
             override fun setValue(
@@ -334,10 +331,11 @@ open class AppPreferencesUtils private constructor(ctx: Context) {
                 property: KProperty<*>,
                 value: Float
             ) {
-                prefValue = value
+                val targetKey = prefKey(property)
+                thisRef.updateCache { it[targetKey] = value }
                 thisRef.coroutineScope.launch {
                     thisRef.preferencesDataStore.edit {
-                        it[floatPreferencesKey(key ?: property.name)] = value
+                        it[targetKey] = value
                     }
                 }
             }
@@ -347,25 +345,13 @@ open class AppPreferencesUtils private constructor(ctx: Context) {
             defaultValue: Long = 0L,
             key: String? = null
         ) = object : ReadWriteProperty<AppPreferencesUtils, Long> {
-            private var prefValue = defaultValue
-            private var initialized = false
+            private var cachedKey: Preferences.Key<Long>? = key?.let(::longPreferencesKey)
+
+            private fun prefKey(property: KProperty<*>): Preferences.Key<Long> =
+                cachedKey ?: longPreferencesKey(property.name).also { cachedKey = it }
 
             override fun getValue(thisRef: AppPreferencesUtils, property: KProperty<*>): Long {
-                val finalKey = key ?: property.name
-                if (!initialized) {
-                    initialized = true
-                    prefValue =
-                        thisRef.preferencesDataStore.getLong(finalKey, defaultValue)
-                    thisRef.coroutineScope.launch {
-                        thisRef.preferencesDataStore.data
-                            .map { it[longPreferencesKey(finalKey)] }
-                            .distinctUntilChanged()
-                            .collect {
-                                prefValue = it ?: defaultValue
-                            }
-                    }
-                }
-                return prefValue
+                return thisRef.currentPrefs()[prefKey(property)] ?: defaultValue
             }
 
             override fun setValue(
@@ -373,10 +359,11 @@ open class AppPreferencesUtils private constructor(ctx: Context) {
                 property: KProperty<*>,
                 value: Long
             ) {
-                prefValue = value
+                val targetKey = prefKey(property)
+                thisRef.updateCache { it[targetKey] = value }
                 thisRef.coroutineScope.launch {
                     thisRef.preferencesDataStore.edit {
-                        it[longPreferencesKey(key ?: property.name)] = value
+                        it[targetKey] = value
                     }
                 }
             }
@@ -386,25 +373,13 @@ open class AppPreferencesUtils private constructor(ctx: Context) {
             defaultValue: Boolean = false,
             key: String? = null
         ) = object : ReadWriteProperty<AppPreferencesUtils, Boolean> {
-            private var prefValue = defaultValue
-            private var initialized = false
+            private var cachedKey: Preferences.Key<Boolean>? = key?.let(::booleanPreferencesKey)
+
+            private fun prefKey(property: KProperty<*>): Preferences.Key<Boolean> =
+                cachedKey ?: booleanPreferencesKey(property.name).also { cachedKey = it }
 
             override fun getValue(thisRef: AppPreferencesUtils, property: KProperty<*>): Boolean {
-                val finalKey = key ?: property.name
-                if (!initialized) {
-                    initialized = true
-                    prefValue =
-                        thisRef.preferencesDataStore.getBoolean(finalKey, defaultValue)
-                    thisRef.coroutineScope.launch {
-                        thisRef.preferencesDataStore.data
-                            .map { it[booleanPreferencesKey(finalKey)] }
-                            .distinctUntilChanged()
-                            .collect {
-                                prefValue = it ?: defaultValue
-                            }
-                    }
-                }
-                return prefValue
+                return thisRef.currentPrefs()[prefKey(property)] ?: defaultValue
             }
 
             override fun setValue(
@@ -412,10 +387,11 @@ open class AppPreferencesUtils private constructor(ctx: Context) {
                 property: KProperty<*>,
                 value: Boolean
             ) {
-                prefValue = value
+                val targetKey = prefKey(property)
+                thisRef.updateCache { it[targetKey] = value }
                 thisRef.coroutineScope.launch {
                     thisRef.preferencesDataStore.edit {
-                        it[booleanPreferencesKey(key ?: property.name)] = value
+                        it[targetKey] = value
                     }
                 }
             }

@@ -1,7 +1,10 @@
 package com.huanchengfly.tieba.post.ui.page.thread
 
+import com.huanchengfly.tieba.post.ui.common.hie.HieLikeBurstIcon
 import com.huanchengfly.tieba.post.ui.widgets.compose.AppToast
 import com.huanchengfly.tieba.post.ui.widgets.compose.PostListSkeleton
+import com.huanchengfly.tieba.post.ui.widgets.compose.rememberGlassPerformanceMode
+import com.huanchengfly.tieba.post.ui.widgets.compose.topGlassShadow
 import android.util.Log
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -306,12 +309,17 @@ fun PostAgreeBtn(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Icon(
-                imageVector = if (hasAgreed) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                contentDescription = stringResource(id = R.string.title_agree),
-                tint = animatedColor,
-                modifier = Modifier.size(16.dp)
-            )
+            HieLikeBurstIcon(
+                active = hasAgreed,
+                burstColor = ExtendedTheme.colors.accent,
+            ) {
+                Icon(
+                    imageVector = if (hasAgreed) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = stringResource(id = R.string.title_agree),
+                    tint = animatedColor,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
             if (agreeNum > 0) {
                 Text(
                     text = agreeNum.getShortNumString(),
@@ -353,11 +361,16 @@ private fun BottomBarAgreeBtn(
             modifier = Modifier.align(Alignment.CenterVertically),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = if (hasAgreed) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                contentDescription = stringResource(id = R.string.title_agree),
-                tint = animatedColor
-            )
+            HieLikeBurstIcon(
+                active = hasAgreed,
+                burstColor = ExtendedTheme.colors.accent,
+            ) {
+                Icon(
+                    imageVector = if (hasAgreed) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = stringResource(id = R.string.title_agree),
+                    tint = animatedColor
+                )
+            }
             if (agreeNum > 0) {
                 Text(
                     text = agreeNum.getShortNumString(),
@@ -581,7 +594,7 @@ fun ThreadPage(
     scrollToReply: Boolean = false,
     viewModel: ThreadViewModel = pageViewModel(),
 ) {
-    LazyLoad(loaded = viewModel.initialized) {
+    LazyLoad(key = threadId, loaded = viewModel.initialized) {
         viewModel.send(
             ThreadUiIntent.Init(
                 threadId,
@@ -640,7 +653,7 @@ fun ThreadPage(
     )
     val isRefreshing by viewModel.uiState.collectPartialAsState(
         prop1 = ThreadUiState::isRefreshing,
-        initial = false
+        initial = true
     )
     val isLoadingMore by viewModel.uiState.collectPartialAsState(
         prop1 = ThreadUiState::isLoadingMore,
@@ -2443,12 +2456,18 @@ private fun BottomBar(
     val blurRadiusPx = with(LocalDensity.current) { 20.dp.toPx() }
     val lensHeightPx = with(LocalDensity.current) { 20.dp.toPx() }
     val lensAmountPx = with(LocalDensity.current) { 32.dp.toPx() }
+    val isDarkBar = ExtendedTheme.colors.text.luminance() > 0.5f
+    val barPerformanceMode = rememberGlassPerformanceMode()
     Column(
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Row(
             modifier = Modifier
-                .shadow(8.dp, g2Rounded(24.dp))
+                .topGlassShadow(
+                    isDark = isDarkBar,
+                    shape = g2Rounded(24.dp),
+                    enabled = !barPerformanceMode,
+                )
                 .clip(g2Rounded(24.dp))
                 .then(
                     if (backdrop != null) {

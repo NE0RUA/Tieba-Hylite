@@ -1,8 +1,7 @@
 package com.huanchengfly.tieba.post.ui.page.main
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import com.huanchengfly.tieba.post.ui.common.hie.HieSpringSpecs
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -157,10 +156,7 @@ internal class FloatingTabMotionState(
     private suspend fun animateTo(index: Int) {
         position.animateTo(
             targetValue = index.toFloat(),
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessMediumLow,
-            ),
+            animationSpec = HieSpringSpecs.SnappyFloat,
         )
     }
 

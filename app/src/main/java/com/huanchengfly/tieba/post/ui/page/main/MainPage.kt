@@ -2,11 +2,10 @@ package com.huanchengfly.tieba.post.ui.page.main
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import com.huanchengfly.tieba.post.ui.common.hie.HieSpringSpecs
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.graphics.ExperimentalAnimationGraphicsApi
 import androidx.compose.animation.graphics.res.animatedVectorResource
@@ -47,7 +46,10 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
-import kotlin.math.abs
+import androidx.compose.ui.platform.LocalGraphicsContext
+import cn.hie.engine.compose.LocalHieGlassRegistry
+import cn.hie.engine.compose.rememberHieDockScrollConnection
+import cn.hie.engine.compose.rememberHieGlassRegistry
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedColors
 import top.yukonga.miuix.kmp.blur.LayerBackdrop as MiuixLayerBackdrop
 import androidx.compose.foundation.layout.Box
@@ -312,37 +314,10 @@ fun MainPage(
     LaunchedEffect(pagerState.currentPage) {
         bottomBarVisibleState.value = true
     }
-    val density = LocalDensity.current
-    val hideThresholdPx = with(density) { 20.dp.toPx() }
-    val showThresholdPx = with(density) { 14.dp.toPx() }
-    val bottomBarScrollConnection = remember(hideThresholdPx, showThresholdPx) {
-        object : NestedScrollConnection {
-            private var scrollAccumulatedY = 0f
-
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset {
-                if (abs(consumed.y) > abs(consumed.x) && consumed.y != 0f) {
-                    if ((scrollAccumulatedY > 0f && consumed.y < 0f) ||
-                        (scrollAccumulatedY < 0f && consumed.y > 0f)
-                    ) {
-                        scrollAccumulatedY = 0f
-                    }
-                    scrollAccumulatedY += consumed.y
-                    if (scrollAccumulatedY <= -hideThresholdPx && bottomBarVisibleState.value) {
-                        bottomBarVisibleState.value = false
-                        scrollAccumulatedY = 0f
-                    } else if (scrollAccumulatedY >= showThresholdPx && !bottomBarVisibleState.value) {
-                        bottomBarVisibleState.value = true
-                        scrollAccumulatedY = 0f
-                    }
-                }
-                return Offset.Zero
-            }
-        }
+    val bottomBarScrollConnection = rememberHieDockScrollConnection(thresholdDp = 6f) { collapsed ->
+        bottomBarVisibleState.value = !collapsed
     }
+    val hieGlassRegistry = rememberHieGlassRegistry(LocalGraphicsContext.current)
     val onReselected: (Int) -> Unit = {
         bottomBarVisibleState.value = true
         coroutineScope.emitGlobalEvent(
@@ -353,6 +328,7 @@ fun MainPage(
         CompositionLocalProvider(
             LocalShowBottomBar provides showBottomBar,
             LocalFloatingBarsVisible provides bottomBarVisibleState,
+            LocalHieGlassRegistry provides hieGlassRegistry,
         ) {
         NavigationWrapper(
             currentPosition = pagerState.currentPage,
@@ -439,15 +415,15 @@ private fun BoxScope.MainBottomBarOverlay(
     AnimatedVisibility(
         visible = isBottomNavigation && visibleState.value,
         enter = fadeIn(
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+            animationSpec = HieSpringSpecs.SearchTabBarFloat,
         ) + slideInVertically(
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+            animationSpec = HieSpringSpecs.SearchTabBarOffset,
             initialOffsetY = { it },
         ),
         exit = fadeOut(
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+            animationSpec = HieSpringSpecs.SearchTabBarFloat,
         ) + slideOutVertically(
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+            animationSpec = HieSpringSpecs.SearchTabBarOffset,
             targetOffsetY = { it },
         ),
         modifier = Modifier.align(Alignment.BottomCenter)

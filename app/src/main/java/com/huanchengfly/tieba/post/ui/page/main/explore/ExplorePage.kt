@@ -36,8 +36,11 @@ import com.huanchengfly.tieba.post.R
 import com.huanchengfly.tieba.post.arch.GlobalEvent
 import com.huanchengfly.tieba.post.arch.emitGlobalEvent
 import com.huanchengfly.tieba.post.arch.onGlobalEvent
+import com.huanchengfly.tieba.post.ui.common.hie.HieSpringSpecs
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import com.huanchengfly.tieba.post.ui.common.ProgressiveBlurEdge
+import com.huanchengfly.tieba.post.ui.widgets.compose.rememberGlassPerformanceMode
+import com.huanchengfly.tieba.post.ui.widgets.compose.topGlassShadow
 import com.huanchengfly.tieba.post.ui.page.LocalNavigator
 import com.huanchengfly.tieba.post.ui.page.destinations.SearchPageDestination
 import com.huanchengfly.tieba.post.ui.page.main.LocalFloatingBarsVisible
@@ -205,9 +208,14 @@ private fun FloatingExploreTabs(
     val capsuleOffset = with(LocalDensity.current) {
         (effectiveFraction * segmentWidth.toPx()).toDp()
     }
+    val performanceMode = rememberGlassPerformanceMode()
     Box(
         modifier = modifier
-            .shadow(8.dp, G2Capsule)
+            .topGlassShadow(
+                isDark = isDarkTheme,
+                shape = G2Capsule,
+                enabled = !performanceMode,
+            )
             .clip(G2Capsule)
             .then(
                 if (backdrop != null) {
@@ -233,10 +241,7 @@ private fun FloatingExploreTabs(
                             launch {
                                 dragFraction.animateTo(
                                     0f,
-                                    spring(
-                                        dampingRatio = Spring.DampingRatioLowBouncy,
-                                        stiffness = Spring.StiffnessMediumLow,
-                                    ),
+                                    HieSpringSpecs.SnappyFloat,
                                 )
                             }
                             if (target != pagerState.currentPage) {
@@ -388,15 +393,15 @@ fun ExplorePage() {
         AnimatedVisibility(
             visible = floatingBarsVisible.value,
             enter = fadeIn(
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                animationSpec = HieSpringSpecs.SearchTabBarFloat,
             ) + slideInVertically(
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                animationSpec = HieSpringSpecs.SearchTabBarOffset,
                 initialOffsetY = { -it },
             ),
             exit = fadeOut(
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                animationSpec = HieSpringSpecs.SearchTabBarFloat,
             ) + slideOutVertically(
-                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                animationSpec = HieSpringSpecs.SearchTabBarOffset,
                 targetOffsetY = { -it },
             ),
             modifier = Modifier.align(Alignment.TopCenter),

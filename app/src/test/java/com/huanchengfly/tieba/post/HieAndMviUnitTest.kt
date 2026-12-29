@@ -1,0 +1,250 @@
+package com.huanchengfly.tieba.post
+
+import cn.hie.engine.HieCommentWaveHelper
+import cn.hie.engine.HieDockScrollCollapseAccumulator
+import cn.hie.engine.HieGlassRegion
+import cn.hie.engine.HieGlassRegionPlanner
+import cn.hie.engine.HieGlassShadowPreset
+import cn.hie.engine.HieHyperMixTint
+import cn.hie.engine.HieRotationSpec
+import cn.hie.engine.HieScale203
+import cn.hie.engine.HieSpring
+import cn.hie.engine.Spring1D
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.scan
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.abs
+
+class HieAndMviUnitTest {
+
+    @Test
+    fun hieSpringPresetsHaveValidPhysicsParameters() {
+        val presets = listOf(
+            HieSpring.ONE_SHOT_EXPAND,
+            HieSpring.ONE_SHOT_COLLAPSE,
+            HieSpring.ONE_SHOT_FAST_SETTLE,
+            HieSpring.SMOOTH,
+            HieSpring.SNAPPY,
+            HieSpring.BOUNCY,
+            HieSpring.LIQUID_LENS,
+            HieSpring.INTERACTIVE_TRACK,
+            HieSpring.ROTATION,
+            HieSpring.ROTATION_ALPHA,
+            HieSpring.DOCK_STACK,
+            HieSpring.SEARCH_CONTENT,
+            HieSpring.SEARCH_TAB_BAR,
+        )
+        for (preset in presets) {
+            assertTrue("omega0 must be finite and positive for $preset", preset.omega0.isFinite() && preset.omega0 > 0f)
+            assertTrue("dampingRatio must be finite and positive for $preset", preset.dampingRatio.isFinite() && preset.dampingRatio > 0f)
+            assertTrue("stiffness must be finite and positive for $preset", preset.stiffness.isFinite() && preset.stiffness > 0f)
+            assertTrue("damping must be finite and positive for $preset", preset.damping.isFinite() && preset.damping > 0f)
+        }
+    }
+
+    @Test
+    fun spring1DConvergesSmoothlyWithoutNaN() {
+        val presets = listOf(
+            HieSpring.ONE_SHOT_EXPAND,
+            HieSpring.ONE_SHOT_COLLAPSE,
+            HieSpring.SMOOTH,
+            HieSpring.SNAPPY,
+            HieSpring.LIQUID_LENS,
+            HieSpring.DOCK_STACK,
+            HieSpring.SEARCH_CONTENT,
+            HieSpring.SEARCH_TAB_BAR,
+        )
+        val dt = 1f / 60f
+        for (preset in presets) {
+            val spring = Spring1D(initial = 0f, spring = preset)
+            spring.retarget(newTarget = 100f, preserveVelocity = false)
+            var moving = true
+            repeat(90) { // 1.5s at 60Hz
+                moving = spring.step(dt)
+                assertTrue("value NaN/Inf for $preset", spring.value.isFinite())
+                assertTrue("velocity NaN/Inf for $preset", spring.velocity.isFinite())
+            }
+            assertFalse("Spring $preset should settle within 1.5s (value=${spring.value}, v=${spring.velocity})", moving)
+            assertEquals(100f, spring.value, 0.3f)
+        }
+    }
+
+    @Test
+    fun scale203AnisotropicCurvesAndFadeBehaveCorrectly() {
+        assertEquals(0f, HieScale203.horizontalCenter(0f), 1e-5f)
+        assertEquals(1f, HieScale203.horizontalCenter(1f), 1e-5f)
+        assertEquals(0f, HieScale203.widthProgress(0f), 1e-5f)
+        assertEquals(1f, HieScale203.widthProgress(1f), 1e-5f)
+        assertEquals(0f, HieScale203.heightProgress(0f), 1e-5f)
+        assertEquals(1f, HieScale203.heightProgress(1f), 1e-5f)
+        assertTrue(HieScale203.widthProgress(0.5f) > 0.5f)
+        assertTrue(HieScale203.heightProgress(0.5f) < 0.5f)
+        assertEquals(1f, HieScale203.windowOpenProgress(HieScale203.WINDOW_OPEN_MS / 1000f), 1e-4f)
+        assertEquals(0f, HieScale203.criticallyDampedFade(0f), 1e-5f)
+        assertTrue(HieScale203.criticallyDampedFade(0.2f) > 0.99f)
+        assertTrue(HieScale203.textFoldDurationMs(200f, expanded = true) > HieScale203.textFoldDurationMs(200f, expanded = false))
+    }
+
+    @Test
+    fun rotationSpecMatchesHyperOs408Timings() {
+        assertEquals(485, HieRotationSpec.solveDurationMs(HieRotationSpec.ROTATION_DAMPING, HieRotationSpec.ROTATION_RESPONSE))
+        assertEquals(237, HieRotationSpec.solveDurationMs(HieRotationSpec.ALPHA_DAMPING, HieRotationSpec.ALPHA_RESPONSE))
+        assertEquals(0.94f, HieRotationSpec.flip180Scale(1f / 3f), 1e-4f)
+        assertEquals(1f, HieRotationSpec.flip180Scale(0f), 1e-4f)
+        assertEquals(1f, HieRotationSpec.flip180Scale(1f), 1e-4f)
+    }
+
+    @Test
+    fun glassRegionPlannerAndShadowsAndHyperMixAreValid() {
+        assertFalse(HieGlassShadowPreset.NONE.hasVisibleShadow)
+        assertTrue(HieGlassShadowPreset.BALANCED_DIFFUSE.hasVisibleShadow)
+        assertTrue(HieGlassShadowPreset.TOP_BAR_DIFFUSE.hasVisibleShadow)
+
+        val clusters = HieGlassRegionPlanner.plan(
+            listOf(
+                HieGlassRegion(0, 0, 120, 64),
+                HieGlassRegion(128, 0, 240, 64),
+                HieGlassRegion(0, 1800, 300, 1880),
+            ),
+            marginPx = 32,
+        )
+        assertEquals(1, clusters.size)
+        assertEquals(listOf(0, 1), clusters[0].indices)
+
+        val tinted = HieHyperMixTint.applyTint(0xFFFFFFFF.toInt(), 0xFF0000FF.toInt(), 0.5f)
+        assertEquals(0xFF, (tinted ushr 24) and 0xFF)
+        assertEquals(0xFF, tinted and 0xFF)
+        assertTrue(((tinted ushr 16) and 0xFF) in 126..128)
+    }
+
+    @Test
+    fun dockScrollAccumulatorEnforcesUserInputAndHysteresis() {
+        val acc = HieDockScrollCollapseAccumulator(thresholdPx = 18f)
+        assertFalse(acc.onConsumedScroll(30f, fromUserInput = false))
+        assertFalse(acc.collapsed)
+        assertFalse(acc.onConsumedScroll(10f, fromUserInput = true))
+        assertFalse(acc.collapsed)
+        assertTrue(acc.onConsumedScroll(10f, fromUserInput = true))
+        assertTrue(acc.collapsed)
+        // Reversal resets immediately
+        assertFalse(acc.onConsumedScroll(-10f, fromUserInput = true))
+        assertTrue(acc.collapsed)
+        assertTrue(acc.onConsumedScroll(-12f, fromUserInput = true))
+        assertFalse(acc.collapsed)
+    }
+
+    @Test
+    fun commentWaveHelperBoundsAndResets() {
+        val wave = HieCommentWaveHelper(maxOffsetPx = 12f)
+        assertEquals(0f, wave.sampleOffsetPx(distance = 0, progress = 0.5f), 1e-5f)
+        assertEquals(0f, wave.sampleOffsetPx(distance = 9, progress = 0.5f), 1e-5f)
+        val peak = wave.sampleOffsetPx(distance = 1, progress = 0.325f)
+        assertTrue("Expected positive peak near 12px, got $peak", peak > 11f && peak <= 12f)
+        wave.reset()
+        assertFalse(wave.active)
+    }
+
+    @Test
+    fun spring1DRetargetPreservesLiveVelocity() {
+        val spring = Spring1D(initial = 0f, spring = HieSpring.SNAPPY)
+        spring.retarget(100f)
+        repeat(4) { spring.step(1f / 60f) }
+        val midVelocity = spring.velocity
+        assertTrue("Expected positive mid-flight velocity", midVelocity > 0f)
+        spring.retarget(200f, preserveVelocity = true)
+        assertEquals(midVelocity, spring.velocity, 1e-4f)
+    }
+
+    @Test
+    fun rubberBandFormulaIsBoundedMonotonicAndAntisymmetric() {
+        fun rubberBand(offset: Float, dimension: Float, coefficient: Float = 0.55f): Float {
+            if (offset == 0f || dimension <= 0f) return 0f
+            val absOff = abs(offset)
+            val sign = if (offset >= 0f) 1f else -1f
+            return sign * (1f - (1f / ((absOff * coefficient / dimension) + 1f))) * dimension
+        }
+
+        val dim = 360f
+        var prev = 0f
+        for (x in listOf(10f, 50f, 150f, 400f, 2000f, 10000f)) {
+            val pos = rubberBand(x, dim)
+            val neg = rubberBand(-x, dim)
+            assertTrue("Expected monotonic increase at $x", pos > prev)
+            assertTrue("Expected bounded below $dim at $x, got $pos", pos < dim)
+            assertEquals("Expected antisymmetry at $x", -pos, neg, 1e-4f)
+            prev = pos
+        }
+    }
+
+    private sealed interface TestIntent {
+        data object Init : TestIntent
+        data object Load : TestIntent
+    }
+
+    private data class TestState(
+        val initSeen: Boolean = false,
+        val loadSeen: Boolean = false,
+    )
+
+    @Test
+    fun bufferedChannelAndReplaySharedFlowNeverDropEarlyIntents() = runBlocking {
+        repeat(50) { iteration ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            try {
+                val intentChannel = Channel<TestIntent>(Channel.UNLIMITED)
+                val intentFlow = MutableSharedFlow<TestIntent>(
+                    replay = 16,
+                    extraBufferCapacity = 64,
+                )
+
+                val stateFlow = merge(
+                    intentFlow.filterIsInstance<TestIntent.Init>(),
+                    intentFlow.filterIsInstance<TestIntent.Load>(),
+                )
+                    .scan(TestState()) { state, intent ->
+                        when (intent) {
+                            TestIntent.Init -> state.copy(initSeen = true)
+                            TestIntent.Load -> state.copy(loadSeen = true)
+                        }
+                    }
+                    .flowOn(Dispatchers.IO)
+                    .stateIn(scope, SharingStarted.Eagerly, TestState())
+
+                scope.launch(Dispatchers.IO) {
+                    for (intent in intentChannel) {
+                        intentFlow.emit(intent)
+                    }
+                }
+
+                // Immediately send back-to-back Init + Load before IO merge branches finish subscribing.
+                intentChannel.trySend(TestIntent.Init)
+                intentChannel.trySend(TestIntent.Load)
+
+                val finalState = withTimeout(2_000L) {
+                    stateFlow.first { it.initSeen && it.loadSeen }
+                }
+                assertTrue("Iteration $iteration dropped Init", finalState.initSeen)
+                assertTrue("Iteration $iteration dropped Load", finalState.loadSeen)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+}

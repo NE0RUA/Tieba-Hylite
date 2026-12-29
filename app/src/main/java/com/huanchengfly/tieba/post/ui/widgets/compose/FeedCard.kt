@@ -3,6 +3,7 @@ package com.huanchengfly.tieba.post.ui.widgets.compose
 import android.content.pm.ActivityInfo
 import android.util.Log
 import androidx.compose.animation.animateColorAsState
+import com.huanchengfly.tieba.post.ui.common.hie.HieLikeBurstIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -706,10 +707,15 @@ fun ThreadAgreeBtn(
 
     ActionBtn(
         icon = {
-            Icon(
-                imageVector = if (hasAgree) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                contentDescription = stringResource(id = R.string.desc_like),
-            )
+            HieLikeBurstIcon(
+                active = hasAgree,
+                burstColor = ExtendedTheme.colors.primary,
+            ) {
+                Icon(
+                    imageVector = if (hasAgree) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = stringResource(id = R.string.desc_like),
+                )
+            }
         },
         text = {
             Text(

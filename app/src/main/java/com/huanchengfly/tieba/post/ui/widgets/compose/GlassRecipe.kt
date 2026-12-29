@@ -60,6 +60,9 @@ import top.yukonga.miuix.kmp.blur.LayerBackdrop as MiuixLayerBackdrop
 import top.yukonga.miuix.kmp.blur.blur
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.luminance
+import cn.hie.engine.HieGlassShadowPreset
+import cn.hie.engine.HieRenderTier
+import cn.hie.engine.compose.hieBalancedDiffuseShadow
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 
 object GlassDefaults {
@@ -377,68 +380,20 @@ fun glassOpticalSupported(): Boolean =
     GlassDefaults.RefractionEnabled && isRuntimeShaderSupported()
 
 /**
- * BalancedDiffuse three-layer shadow (TopBar profile).
- * dropShadow draws outside the element's bounds and is
- * placed before any clip in the chain, so the shadow is
- * never clipped by the glass circle.
+ * Three-layer ambient diffuse shadow backed by HIE v1.5.0 `Modifier.hieBalancedDiffuseShadow`.
+ * Must be placed before any clip modifier so the rounded/squircle clip never eats the halo.
  */
 fun Modifier.topGlassShadow(
     isDark: Boolean,
     shape: androidx.compose.ui.graphics.Shape = CircleShape,
     enabled: Boolean = true,
+    preset: HieGlassShadowPreset = HieGlassShadowPreset.TOP_BAR_DIFFUSE,
 ): Modifier {
-    // Phase 210: with the blur off (performance mode)
-    // the floating controls lose their drop shadows
-    // too -- a solid surface sitting flat needs none.
-    if (!enabled) return this
-    val ambientRadius: Dp
-    val ambientAlpha: Float
-    val outerRadius: Dp
-    val outerAlpha: Float
-    val contactRadius: Dp
-    val contactAlpha: Float
-    if (isDark) {
-        ambientRadius = GlassDefaults.ShadowDarkAmbientRadius
-        ambientAlpha = GlassDefaults.ShadowDarkAmbientAlpha
-        outerRadius = GlassDefaults.ShadowDarkOuterRadius
-        outerAlpha = GlassDefaults.ShadowDarkOuterAlpha
-        contactRadius = GlassDefaults.ShadowDarkContactRadius
-        contactAlpha = GlassDefaults.ShadowDarkContactAlpha
-    } else {
-        ambientRadius = GlassDefaults.ShadowLightAmbientRadius
-        ambientAlpha = GlassDefaults.ShadowLightAmbientAlpha
-        outerRadius = GlassDefaults.ShadowLightOuterRadius
-        outerAlpha = GlassDefaults.ShadowLightOuterAlpha
-        contactRadius = GlassDefaults.ShadowLightContactRadius
-        contactAlpha = GlassDefaults.ShadowLightContactAlpha
-    }
-    return dropShadow(
+    if (!enabled || !preset.hasVisibleShadow) return this
+    return hieBalancedDiffuseShadow(
         shape = shape,
-        shadow = Shadow(
-            radius = ambientRadius,
-            spread = GlassDefaults.ShadowAmbientSpread,
-            offset = DpOffset.Zero,
-            color = Color.Black,
-            alpha = ambientAlpha,
-        ),
-    ).dropShadow(
-        shape = shape,
-        shadow = Shadow(
-            radius = outerRadius,
-            spread = GlassDefaults.ShadowOuterSpread,
-            offset = DpOffset.Zero,
-            color = Color.Black,
-            alpha = outerAlpha,
-        ),
-    ).dropShadow(
-        shape = shape,
-        shadow = Shadow(
-            radius = contactRadius,
-            spread = GlassDefaults.ShadowContactSpread,
-            offset = DpOffset.Zero,
-            color = Color.Black,
-            alpha = contactAlpha,
-        ),
+        preset = preset,
+        darkTheme = isDark,
     )
 }
 
@@ -460,10 +415,11 @@ fun Modifier.topGlassBackdrop(
     cornerRadius: Dp? = null,
     performanceMode: Boolean = false,
 ): Modifier {
-    // Phase 208: performance mode skips the backdrop
+    val renderTier = HieRenderTier.detect(effectsEnabled = !performanceMode)
+    // Phase 208 / HIE Tier 1: performance mode skips the backdrop
     // chain completely -- no recording, no blur, just
     // an opaque fill in the same shape.
-    if (performanceMode) {
+    if (renderTier == HieRenderTier.TIER_1_LUMINOUS_MIST) {
         return background(GlassDefaults.topBarSolid(isDark), shape)
     }
     val tint = GlassDefaults.topBarTint(isDark)

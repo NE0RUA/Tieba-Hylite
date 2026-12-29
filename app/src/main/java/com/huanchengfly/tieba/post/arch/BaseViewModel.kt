@@ -5,6 +5,7 @@ import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,11 +31,17 @@ abstract class BaseViewModel<
 
     var initialized = false
 
-    private val _internalUiEventFlow: MutableSharedFlow<UiEvent> = MutableSharedFlow()
+    private val _internalUiEventFlow: MutableSharedFlow<UiEvent> =
+        MutableSharedFlow(extraBufferCapacity = 64)
 
     val uiEventFlow: Flow<UiEvent> = _internalUiEventFlow
 
-    private val _intentFlow = MutableSharedFlow<Intent>()
+    private val _intentChannel = Channel<Intent>(Channel.UNLIMITED)
+
+    private val _intentFlow = MutableSharedFlow<Intent>(
+        replay = 16,
+        extraBufferCapacity = 64,
+    )
 
     private val initialState: State by lazy { createInitialState() }
 
@@ -59,13 +66,19 @@ abstract class BaseViewModel<
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.Eagerly, initialState)
 
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            for (intent in _intentChannel) {
+                _intentFlow.emit(intent)
+            }
+        }
+    }
+
     protected open fun dispatchEvent(partialChange: PC): UiEvent? = null
 
     fun send(intent: Intent) {
         Log.i("ViewModel", "send $intent")
-        viewModelScope.launch {
-            _intentFlow.emit(intent)
-        }
+        _intentChannel.trySend(intent)
     }
 
     override fun equals(other: Any?): Boolean {

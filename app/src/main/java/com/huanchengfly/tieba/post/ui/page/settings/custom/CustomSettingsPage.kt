@@ -94,7 +94,7 @@ fun CustomSettingsPage(
                 booleanPreferencesKey("useThemedIcon")
             ) ?: false
             val iconOptions = listOf(
-                Triple(LauncherIcons.BEAR_ICON, "默认图标", R.mipmap.ic_launcher_new_round),
+                Triple(LauncherIcons.BEAR_ICON, "Hyper-Tieba（默认）", R.mipmap.ic_launcher_new_round),
                 Triple(LauncherIcons.NEW_ICON, "新图标", R.mipmap.ic_launcher_icon_new),
                 Triple(LauncherIcons.NEW_ICON_INVERT, "新图标（反色）", R.mipmap.ic_launcher_icon_invert),
                 Triple(LauncherIcons.OLD_ICON, "旧图标", R.mipmap.ic_launcher_icon_old),
