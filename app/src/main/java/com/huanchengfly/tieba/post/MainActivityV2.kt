@@ -696,11 +696,11 @@ private object TiebaNavHostDefaults {
             enterTransition = {
                 val hasMorph = HieOneShotMorphRegistry.bindEntry(targetState.id) != null
                 if (hasMorph) {
-                    // Keep targetState visually 100% opaque while HieOneShotDestinationContainer
-                    // animates its Scale203 container morph from PreEnter -> Visible.
+                    // Keep targetState visually opaque and keep AnimatedContent active while
+                    // HieOneShotDestinationContainer animates its Scale203 morph (PreEnter -> Visible).
                     fadeIn(
-                        initialAlpha = 0.999f,
-                        animationSpec = HieSpringSpecs.OneShotExpandFloat,
+                        initialAlpha = 0.99f,
+                        animationSpec = androidx.compose.animation.core.tween(durationMillis = 360),
                     )
                 } else {
                     slideIntoContainer(
@@ -765,8 +765,8 @@ private object TiebaNavHostDefaults {
                     // Keep popping destination mounted during Visible -> PostExit while
                     // HieOneShotDestinationContainer collapses it back into the origin card.
                     fadeOut(
-                        targetAlpha = 0.999f,
-                        animationSpec = HieSpringSpecs.OneShotCollapseFloat,
+                        targetAlpha = 0.99f,
+                        animationSpec = androidx.compose.animation.core.tween(durationMillis = 300),
                     )
                 } else {
                     slideOutOfContainer(

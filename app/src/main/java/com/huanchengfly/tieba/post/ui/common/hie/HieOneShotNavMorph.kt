@@ -237,27 +237,35 @@ internal fun computeHieOneShotFrame(
     screenCornerPx: Float,
     rawProgress: Float,
 ): HieMorphFrame {
-    val w = containerWidthPx.coerceAtLeast(1f)
-    val h = containerHeightPx.coerceAtLeast(1f)
-    val p = rawProgress.coerceIn(0f, 1f)
+    val w = containerWidthPx.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
+    val h = containerHeightPx.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
+    val p = rawProgress.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
 
-    val ow = originRect.width.coerceIn(32f, w)
-    val oh = originRect.height.coerceIn(32f, h)
-    val ol = originRect.left.coerceIn(-ow * 0.5f, w - ow * 0.5f)
-    val ot = originRect.top.coerceIn(-oh * 0.5f, h - oh * 0.5f)
+    val minW = minOf(32f, w)
+    val minH = minOf(32f, h)
+    val ow = originRect.width.takeIf { it.isFinite() }?.coerceIn(minW, w) ?: w
+    val oh = originRect.height.takeIf { it.isFinite() }?.coerceIn(minH, h) ?: h
+    val minL = -ow * 0.5f
+    val maxL = maxOf(minL, w - ow * 0.5f)
+    val minT = -oh * 0.5f
+    val maxT = maxOf(minT, h - oh * 0.5f)
+    val ol = originRect.left.takeIf { it.isFinite() }?.coerceIn(minL, maxL) ?: 0f
+    val ot = originRect.top.takeIf { it.isFinite() }?.coerceIn(minT, maxT) ?: 0f
 
     val wP = HieScale203.widthProgress(p).coerceIn(0f, 1f)
     val hP = HieScale203.heightProgress(p).coerceIn(0f, 1f)
     val cxP = HieScale203.horizontalCenter(p).coerceIn(0f, 1f)
     val yP = p
 
-    val curW = lerp(ow, w, wP).coerceAtLeast(1f)
-    val curH = lerp(oh, h, hP).coerceAtLeast(1f)
+    val curW = lerp(ow, w, wP).coerceIn(1f, w)
+    val curH = lerp(oh, h, hP).coerceIn(1f, h)
     val curCx = lerp(ol + ow * 0.5f, w * 0.5f, cxP)
     val curCy = lerp(ot + oh * 0.5f, h * 0.5f, yP)
     val curL = curCx - curW * 0.5f
     val curT = curCy - curH * 0.5f
-    val curRadius = lerp(originCornerPx, screenCornerPx, p).coerceAtLeast(0f)
+    val safeOriginCorner = originCornerPx.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+    val safeScreenCorner = screenCornerPx.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+    val curRadius = lerp(safeOriginCorner, safeScreenCorner, p).coerceAtLeast(0f)
 
     // Uniform scale keeps text/media aspect ratio undistorted while exact-clipping height/width.
     val contentScale = maxOf(curW / w, curH / h).coerceIn(0.05f, 1f)
@@ -284,9 +292,11 @@ private class HieMorphClipShape(
         layoutDirection: LayoutDirection,
         density: Density,
     ): Outline {
-        val w = widthPx.coerceIn(1f, size.width.coerceAtLeast(1f))
-        val h = heightPx.coerceIn(1f, size.height.coerceAtLeast(1f))
-        val r = cornerRadiusPx.coerceIn(0f, minOf(w, h) * 0.5f)
+        val maxW = size.width.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
+        val maxH = size.height.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
+        val w = widthPx.takeIf { it.isFinite() }?.coerceIn(1f, maxW) ?: maxW
+        val h = heightPx.takeIf { it.isFinite() }?.coerceIn(1f, maxH) ?: maxH
+        val r = cornerRadiusPx.takeIf { it.isFinite() }?.coerceIn(0f, minOf(w, h) * 0.5f) ?: 0f
         return Outline.Rounded(
             RoundRect(
                 left = 0f,
@@ -324,7 +334,7 @@ fun HieOneShotDestinationContainer(
     val isDark = ExtendedTheme.colors.text.luminance() > 0.5f
 
     val pageBackground = when {
-        !translucent -> themeBg
+        !translucent -> themeBg.copy(alpha = 1f)
         isTransitioning -> themeBg.copy(alpha = 0.88f)
         else -> Color.Transparent
     }
@@ -355,7 +365,7 @@ fun HieOneShotDestinationContainer(
 
     val view = LocalView.current
     val screenCornerPx = remember(view) {
-        HieGeometryKit.resolveScreenCornerRadiusPx(view)
+        runCatching { HieGeometryKit.resolveScreenCornerRadiusPx(view) }.getOrDefault(0f)
     }
     val containerOriginHolder = remember { HieMorphBoundsHolder() }
     val isClosing = transition.targetState == EnterExitState.PostExit
@@ -366,12 +376,16 @@ fun HieOneShotDestinationContainer(
             .fillMaxSize()
             .trackHieMorphBounds(containerOriginHolder)
             .drawWithContent {
+                if (!size.width.isFinite() || !size.height.isFinite() || size.width < 2f || size.height < 2f) {
+                    drawContent()
+                    return@drawWithContent
+                }
                 val rawP = morphProgressState.value
                 val settled = isVisibleRest && rawP >= 0.999f
                 if (!settled) {
                     val p = rawP.coerceIn(0f, 1f)
                     // Subtle atmospheric scrim during mid-flight expand/collapse.
-                    val scrimAlpha = 0.16f * p * (1f - p) * 4f
+                    val scrimAlpha = (0.16f * p * (1f - p) * 4f).coerceIn(0f, 0.2f)
                     if (scrimAlpha > 0.004f) {
                         drawRect(Color.Black.copy(alpha = scrimAlpha))
                     }
@@ -392,9 +406,9 @@ fun HieOneShotDestinationContainer(
                             rawProgress = p,
                         )
                         val rimColor = if (isDark) {
-                            Color.White.copy(alpha = 0.24f * rimWeight)
+                            Color.White.copy(alpha = (0.24f * rimWeight).coerceIn(0f, 1f))
                         } else {
-                            Color.Black.copy(alpha = 0.08f * rimWeight)
+                            Color.Black.copy(alpha = (0.08f * rimWeight).coerceIn(0f, 1f))
                         }
                         drawRoundRect(
                             color = rimColor,
@@ -413,7 +427,7 @@ fun HieOneShotDestinationContainer(
                 .graphicsLayer {
                     val rawP = morphProgressState.value
                     val settled = isVisibleRest && rawP >= 0.999f
-                    if (settled) {
+                    if (settled || !size.width.isFinite() || !size.height.isFinite() || size.width < 2f || size.height < 2f) {
                         clip = false
                         alpha = 1f
                         scaleX = 1f

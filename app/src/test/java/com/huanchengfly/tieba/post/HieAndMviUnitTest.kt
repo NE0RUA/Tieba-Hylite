@@ -299,4 +299,31 @@ class HieAndMviUnitTest {
         assertEquals(1f, end.contentScale, 1e-4f)
         assertEquals(96f, end.cornerRadiusPx, 0.5f)
     }
+
+    @Test
+    fun oneShotMorphFrameHandlesZeroTinyAndOvershootInputsWithoutCrashing() {
+        val cases = listOf(
+            // Exact crash reproduction from v1.2.0-fix: graphicsLayer evaluated before layout (0x0)
+            Triple(androidx.compose.ui.geometry.Rect(36f, 400f, 1044f, 760f), 0f to 0f, 0f),
+            Triple(androidx.compose.ui.geometry.Rect(36f, 400f, 1044f, 760f), 12f to 18f, 0.4f),
+            Triple(androidx.compose.ui.geometry.Rect(-500f, -500f, -400f, -400f), 1080f to 2400f, -0.05f),
+            Triple(androidx.compose.ui.geometry.Rect(36f, 400f, 1044f, 760f), 1080f to 2400f, 1.08f),
+            Triple(androidx.compose.ui.geometry.Rect(Float.NaN, Float.NaN, Float.NaN, Float.NaN), Float.NaN to Float.NaN, Float.NaN),
+        )
+        for ((rect, size, progress) in cases) {
+            val frame = com.huanchengfly.tieba.post.ui.common.hie.computeHieOneShotFrame(
+                originRect = rect,
+                originCornerPx = 54f,
+                containerWidthPx = size.first,
+                containerHeightPx = size.second,
+                screenCornerPx = 96f,
+                rawProgress = progress,
+            )
+            assertTrue("Expected finite widthPx, got ${frame.widthPx}", frame.widthPx.isFinite() && frame.widthPx >= 1f)
+            assertTrue("Expected finite heightPx, got ${frame.heightPx}", frame.heightPx.isFinite() && frame.heightPx >= 1f)
+            assertTrue("Expected valid contentScale, got ${frame.contentScale}", frame.contentScale in 0.05f..1f)
+            assertTrue("Expected finite clipWidthPx, got ${frame.clipWidthPx}", frame.clipWidthPx.isFinite() && frame.clipWidthPx >= 1f)
+            assertTrue("Expected finite clipHeightPx, got ${frame.clipHeightPx}", frame.clipHeightPx.isFinite() && frame.clipHeightPx >= 1f)
+        }
+    }
 }
