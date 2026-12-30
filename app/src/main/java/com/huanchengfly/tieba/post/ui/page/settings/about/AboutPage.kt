@@ -308,8 +308,8 @@ private fun AboutLinkCard(
         AboutLinkDivider()
         AboutLinkRow(
             title = stringResource(id = R.string.source_code),
-            summary = "FrontFaceBrian/Tieba-Hylite",
-            onClick = { onOpen("https://github.com/FrontFaceBrian/Tieba-Hylite") },
+            summary = "NE0RUA/Tieba-Hylite",
+            onClick = { onOpen("https://github.com/NE0RUA/Tieba-Hylite") },
         )
         AboutLinkDivider()
         AboutLinkRow(
@@ -322,7 +322,7 @@ private fun AboutLinkCard(
             title = stringResource(id = R.string.text_open_source_license),
             summary = "GNU GPL v3",
             onClick = {
-                onOpen("https://github.com/FrontFaceBrian/Tieba-Hylite/blob/4.0-dev/LICENSE")
+                onOpen("https://github.com/NE0RUA/Tieba-Hylite/blob/4.0-dev/LICENSE")
             },
         )
     }
@@ -464,7 +464,7 @@ private suspend fun fetchLatestRelease(): UpdateResult =
     withContext(Dispatchers.IO) {
         runCatching {
             val request = Request.Builder()
-                .url("https://api.github.com/repos/FrontFaceBrian/Tieba-Hylite/releases/latest")
+                .url("https://api.github.com/repos/NE0RUA/Tieba-Hylite/releases/latest")
                 .header("Accept", "application/vnd.github+json")
                 .build()
             OkHttpClient().newCall(request).execute().use { response ->
