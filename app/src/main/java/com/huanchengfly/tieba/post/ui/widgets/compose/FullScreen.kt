@@ -12,6 +12,7 @@ import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionContext
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,7 +32,11 @@ import com.huanchengfly.tieba.post.R
 import java.util.UUID
 
 @Composable
-fun FullScreen(content: @Composable () -> Unit) {
+fun FullScreen(
+    blurBehindRadiusPx: Int = 64,
+    touchable: Boolean = true,
+    content: @Composable () -> Unit,
+) {
     val view = LocalView.current
     val parentComposition = rememberCompositionContext()
     val currentContent by rememberUpdatedState(content)
@@ -39,13 +44,19 @@ fun FullScreen(content: @Composable () -> Unit) {
 
     val fullScreenLayout = remember {
         FullScreenLayout(
-            view,
-            id
+            composeView = view,
+            uniqueId = id,
+            initialBlurRadiusPx = blurBehindRadiusPx,
+            touchable = touchable,
         ).apply {
             setContent(parentComposition) {
                 currentContent()
             }
         }
+    }
+
+    SideEffect {
+        fullScreenLayout.updateBlurBehindRadius(blurBehindRadiusPx)
     }
 
     DisposableEffect(fullScreenLayout) {
@@ -57,11 +68,15 @@ fun FullScreen(content: @Composable () -> Unit) {
 @SuppressLint("ViewConstructor")
 private class FullScreenLayout(
     private val composeView: View,
-    uniqueId: UUID
+    uniqueId: UUID,
+    initialBlurRadiusPx: Int,
+    private val touchable: Boolean,
 ) : AbstractComposeView(composeView.context) {
 
     private val windowManager =
         composeView.context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+
+    private var currentBlurRadiusPx: Int = initialBlurRadiusPx.coerceAtLeast(0)
 
     private val params = createLayoutParams()
 
@@ -101,12 +116,37 @@ private class FullScreenLayout(
             height = WindowManager.LayoutParams.MATCH_PARENT
             format = PixelFormat.TRANSLUCENT
             flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+            if (!touchable) {
+                flags = flags or
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // Keep FLAG_BLUR_BEHIND attached for the window's lifetime and animate
+                // blurBehindRadius smoothly from 0 -> target -> 0 to prevent abrupt snaps.
                 flags = flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-                blurBehindRadius = 64
+                blurBehindRadius = currentBlurRadiusPx
             }
         }
+
+    fun updateBlurBehindRadius(radiusPx: Int) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val clamped = radiusPx.coerceAtLeast(0)
+        if (clamped == currentBlurRadiusPx) return
+        currentBlurRadiusPx = clamped
+        params.blurBehindRadius = clamped
+        if (isAttachedToWindow) {
+            runCatching {
+                windowManager.updateViewLayout(this, params)
+            }
+        }
+    }
 
     fun show() {
         windowManager.addView(this, params)
@@ -127,6 +167,8 @@ private class FullScreenLayout(
         setViewTreeLifecycleOwner(null)
         setViewTreeViewModelStoreOwner(null)
         setViewTreeSavedStateRegistryOwner(null)
-        windowManager.removeViewImmediate(this)
+        runCatching {
+            windowManager.removeViewImmediate(this)
+        }
     }
 }

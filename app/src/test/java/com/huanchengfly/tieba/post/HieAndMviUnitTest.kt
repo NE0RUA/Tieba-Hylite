@@ -326,4 +326,42 @@ class HieAndMviUnitTest {
             assertTrue("Expected finite clipHeightPx, got ${frame.clipHeightPx}", frame.clipHeightPx.isFinite() && frame.clipHeightPx >= 1f)
         }
     }
+
+    @Test
+    fun photoPreviewFrameMatchesExactOriginAndCentersTallImagesWithoutOverflow() {
+        val origin = com.huanchengfly.tieba.post.ui.widgets.compose.computePhotoPreviewFrame(
+            originLeftPx = 42f,
+            originTopPx = 618f,
+            originWidthPx = 310f,
+            originHeightPx = 310f,
+            overlayWidthPx = 1080f,
+            overlayHeightPx = 2400f,
+            widthFraction = 0.84f,
+            imageAspectRatio = 1.5f,
+            rawProgress = 0f,
+        )
+        assertEquals(42f, origin.leftPx, 1e-3f)
+        assertEquals(618f, origin.topPx, 1e-3f)
+        assertEquals(310f, origin.widthPx, 1e-3f)
+        assertEquals(310f, origin.heightPx, 1e-3f)
+        assertEquals(8f, origin.cornerRadiusDp, 1e-3f)
+
+        // Very tall portrait photo (3:1 height:width) must stay within 82% viewport height and stay centered
+        val tallSettled = com.huanchengfly.tieba.post.ui.widgets.compose.computePhotoPreviewFrame(
+            originLeftPx = 42f,
+            originTopPx = 618f,
+            originWidthPx = 310f,
+            originHeightPx = 310f,
+            overlayWidthPx = 1080f,
+            overlayHeightPx = 2400f,
+            widthFraction = 0.84f,
+            imageAspectRatio = 3.0f,
+            rawProgress = 1f,
+        )
+        assertEquals(2400f * 0.82f, tallSettled.heightPx, 0.5f)
+        assertEquals(tallSettled.heightPx / 3.0f, tallSettled.widthPx, 0.5f)
+        assertEquals(540f, tallSettled.leftPx + tallSettled.widthPx * 0.5f, 0.5f)
+        assertEquals(1200f, tallSettled.topPx + tallSettled.heightPx * 0.5f, 0.5f)
+        assertEquals(14f, tallSettled.cornerRadiusDp, 1e-3f)
+    }
 }
