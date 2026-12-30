@@ -247,4 +247,56 @@ class HieAndMviUnitTest {
             }
         }
     }
+
+    @Test
+    fun oneShotMorphRegistryBindsOnceAndPersistsForPop() {
+        com.huanchengfly.tieba.post.ui.common.hie.HieOneShotMorphRegistry.clearForTest()
+        val rect = androidx.compose.ui.geometry.Rect(24f, 300f, 1056f, 680f)
+        com.huanchengfly.tieba.post.ui.common.hie.HieOneShotMorphRegistry.captureOrigin(
+            rectInWindow = rect,
+            cornerRadiusPx = 54f,
+            nowMs = 1000L,
+        )
+        val bound = com.huanchengfly.tieba.post.ui.common.hie.HieOneShotMorphRegistry.bindEntry("entry-1", nowMs = 1050L)
+        assertEquals(rect, bound?.rectInWindow)
+        // Pending origin is consumed so another unrelated entry won't steal it.
+        assertEquals(null, com.huanchengfly.tieba.post.ui.common.hie.HieOneShotMorphRegistry.bindEntry("entry-2", nowMs = 1060L))
+        // Pop/recompose lookup still finds the original card for entry-1.
+        assertEquals(rect, com.huanchengfly.tieba.post.ui.common.hie.HieOneShotMorphRegistry.originForEntry("entry-1")?.rectInWindow)
+        com.huanchengfly.tieba.post.ui.common.hie.HieOneShotMorphRegistry.clearForTest()
+    }
+
+    @Test
+    fun oneShotMorphFrameMatchesExactOriginAndFullScreenWithoutDistortion() {
+        val origin = androidx.compose.ui.geometry.Rect(36f, 400f, 1044f, 760f)
+        val start = com.huanchengfly.tieba.post.ui.common.hie.computeHieOneShotFrame(
+            originRect = origin,
+            originCornerPx = 54f,
+            containerWidthPx = 1080f,
+            containerHeightPx = 2400f,
+            screenCornerPx = 96f,
+            rawProgress = 0f,
+        )
+        assertEquals(origin.left, start.leftPx, 0.5f)
+        assertEquals(origin.top, start.topPx, 0.5f)
+        assertEquals(origin.width, start.widthPx, 0.5f)
+        assertEquals(origin.height, start.heightPx, 0.5f)
+        assertEquals(origin.width, start.clipWidthPx * start.contentScale, 0.5f)
+        assertEquals(origin.height, start.clipHeightPx * start.contentScale, 0.5f)
+
+        val end = com.huanchengfly.tieba.post.ui.common.hie.computeHieOneShotFrame(
+            originRect = origin,
+            originCornerPx = 54f,
+            containerWidthPx = 1080f,
+            containerHeightPx = 2400f,
+            screenCornerPx = 96f,
+            rawProgress = 1f,
+        )
+        assertEquals(0f, end.leftPx, 0.5f)
+        assertEquals(0f, end.topPx, 0.5f)
+        assertEquals(1080f, end.widthPx, 0.5f)
+        assertEquals(2400f, end.heightPx, 0.5f)
+        assertEquals(1f, end.contentScale, 1e-4f)
+        assertEquals(96f, end.cornerRadiusPx, 0.5f)
+    }
 }

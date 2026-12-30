@@ -45,6 +45,9 @@ import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import com.huanchengfly.tieba.post.dataStore
+import com.huanchengfly.tieba.post.ui.common.hie.HieMorphBoundsHolder
+import com.huanchengfly.tieba.post.ui.common.hie.rememberHieMorphCapture
+import com.huanchengfly.tieba.post.ui.common.hie.trackHieMorphBounds
 import com.huanchengfly.tieba.post.ui.common.hyperCardColors
 import com.huanchengfly.tieba.post.ui.common.prefs.LocalPrefsDataStore
 import com.huanchengfly.tieba.post.ui.widgets.compose.CollapsingTopBar
@@ -193,12 +196,21 @@ private fun SettingsRow(
     onClick: (() -> Unit)? = null,
     trailing: @Composable () -> Unit,
 ) {
+    val boundsHolder = remember { HieMorphBoundsHolder() }
+    val captureMorphOrigin = rememberHieMorphCapture(
+        holder = boundsHolder,
+        cornerRadius = 16.dp,
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .trackHieMorphBounds(boundsHolder)
             .then(
                 if (onClick != null && enabled) {
-                    Modifier.clickable { onClick() }
+                    Modifier.clickable {
+                        captureMorphOrigin()
+                        onClick()
+                    }
                 } else Modifier
             )
             .alpha(if (enabled) 1f else 0.45f)

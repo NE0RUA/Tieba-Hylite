@@ -30,6 +30,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.dp
+import com.huanchengfly.tieba.post.ui.common.hie.HieMorphBoundsHolder
+import com.huanchengfly.tieba.post.ui.common.hie.rememberHieMorphCapture
+import com.huanchengfly.tieba.post.ui.common.hie.trackHieMorphBounds
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import kotlinx.coroutines.flow.filterIsInstance
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
@@ -198,6 +201,11 @@ fun LongClickMenu(
                 }
         }
     }
+    val morphBoundsHolder = remember { HieMorphBoundsHolder() }
+    val captureMorphOrigin = rememberHieMorphCapture(
+        holder = morphBoundsHolder,
+        cornerRadius = 18.dp,
+    )
     // Phase 61: morph bridge, same idea as ClickMenu -- the menu
     // grows out of the finger position, with no anchor copy.
     val morphController = LocalTeakMorphMenu.current
@@ -214,6 +222,7 @@ fun LongClickMenu(
         Box(
             modifier = modifier
                 .clip(shape)
+                .trackHieMorphBounds(morphBoundsHolder)
                 .onGloballyPositioned { windowOffset.value = it.positionInWindow() }
                 .combinedClickable(
                     interactionSource = interactionSource,
@@ -238,6 +247,7 @@ fun LongClickMenu(
                 ) {
                     val currentTime = System.currentTimeMillis()
                     if (currentTime - lastClickTime >= clickableInterval) {
+                        captureMorphOrigin()
                         onClick?.invoke()
                     }
                     lastClickTime = currentTime
@@ -250,6 +260,7 @@ fun LongClickMenu(
     Box(
         modifier = modifier
             .clip(shape)
+            .trackHieMorphBounds(morphBoundsHolder)
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = indication,
@@ -260,6 +271,7 @@ fun LongClickMenu(
             ) {
                 val currentTime = System.currentTimeMillis()
                 if (currentTime - lastClickTime >= clickableInterval) {
+                    captureMorphOrigin()
                     onClick?.invoke()
                 }
                 lastClickTime = currentTime

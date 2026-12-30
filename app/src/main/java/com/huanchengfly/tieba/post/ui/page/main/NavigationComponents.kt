@@ -121,7 +121,10 @@ import cn.hie.engine.HieCurves
 import cn.hie.engine.HieGlassShadowPreset
 import com.huanchengfly.tieba.post.ui.common.G2Capsule
 import com.huanchengfly.tieba.post.ui.common.LIQUID_GLASS_ENABLED
+import com.huanchengfly.tieba.post.ui.common.hie.HieMorphBoundsHolder
 import com.huanchengfly.tieba.post.ui.common.hie.HieSpringSpecs
+import com.huanchengfly.tieba.post.ui.common.hie.rememberHieMorphCapture
+import com.huanchengfly.tieba.post.ui.common.hie.trackHieMorphBounds
 
 enum class LayoutType {
     HEADER, CONTENT
@@ -858,9 +861,15 @@ fun FloatingSearchButton(
     } else {
         MiuixTheme.colorScheme.onSurface.copy(alpha = 0.86f)
     }
+    val boundsHolder = remember { HieMorphBoundsHolder() }
+    val captureMorphOrigin = rememberHieMorphCapture(
+        holder = boundsHolder,
+        cornerRadius = FloatingDockHeight / 2,
+    )
     Box(
         modifier = modifier
             .size(FloatingDockHeight)
+            .trackHieMorphBounds(boundsHolder)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -887,6 +896,7 @@ fun FloatingSearchButton(
                 indication = null,
             ) {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                captureMorphOrigin()
                 onClick()
             },
         contentAlignment = Alignment.Center,

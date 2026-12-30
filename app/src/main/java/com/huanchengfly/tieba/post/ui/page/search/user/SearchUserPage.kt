@@ -1,5 +1,9 @@
 package com.huanchengfly.tieba.post.ui.page.search.user
 
+import com.huanchengfly.tieba.post.ui.common.hie.HieMorphBoundsHolder
+import com.huanchengfly.tieba.post.ui.common.hie.rememberHieMorphCapture
+import com.huanchengfly.tieba.post.ui.common.hie.trackHieMorphBounds
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -205,14 +209,23 @@ private fun SearchUserItem(
 ) {
     // Phase 111: Miuix card row, same metrics as the
     // other search result lists.
+    val boundsHolder = remember { HieMorphBoundsHolder() }
+    val captureMorphOrigin = rememberHieMorphCapture(
+        holder = boundsHolder,
+        cornerRadius = 18.dp,
+    )
     MiuixCard(
         pressFeedbackType = rememberCardPressFeedbackType(),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 5.dp),
+            .padding(horizontal = 12.dp, vertical = 5.dp)
+            .trackHieMorphBounds(boundsHolder),
         insideMargin = PaddingValues(0.dp),
         colors = hyperCardColors(),
-        onClick = onClick,
+        onClick = {
+            captureMorphOrigin()
+            onClick()
+        },
     ) {
         Row(
             modifier = Modifier

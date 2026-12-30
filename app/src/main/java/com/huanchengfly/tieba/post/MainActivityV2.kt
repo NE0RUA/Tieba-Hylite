@@ -86,7 +86,9 @@ import com.huanchengfly.tieba.post.components.ClipBoardLink
 import com.huanchengfly.tieba.post.components.ClipBoardLinkDetector
 import com.huanchengfly.tieba.post.components.ClipBoardThreadLink
 import com.huanchengfly.tieba.post.services.NotifyJobService
+import com.huanchengfly.tieba.post.ui.common.hie.HieOneShotMorphRegistry
 import com.huanchengfly.tieba.post.ui.common.hie.HieSpringSpecs
+import com.huanchengfly.tieba.post.ui.common.hie.wrapNavGraphWithHieOneShot
 import com.huanchengfly.tieba.post.ui.common.theme.compose.ExtendedTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.huanchengfly.tieba.post.ui.page.NavGraphs
@@ -572,6 +574,7 @@ class MainActivityV2 : BaseComposeActivity() {
                     LocalNavController provides navController,
                     LocalDestination provides currentDestination,
                 ) {
+                    val oneShotNavGraph = remember { wrapNavGraphWithHieOneShot(NavGraphs.root) }
                     ModalBottomSheetLayout(
                         bottomSheetNavigator = navigator,
                         sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -580,7 +583,7 @@ class MainActivityV2 : BaseComposeActivity() {
                     ) {
                         DestinationsNavHost(
                             navController = navController,
-                            navGraph = NavGraphs.root,
+                            navGraph = oneShotNavGraph,
                             engine = engine,
                         )
                     }
@@ -691,44 +694,87 @@ private object TiebaNavHostDefaults {
         navHostContentAlignment = Alignment.TopStart,
         rootDefaultAnimations = RootNavGraphDefaultAnimations(
             enterTransition = {
-                slideIntoContainer(
-                    AnimatedContentTransitionScope.SlideDirection.Start,
-                    animationSpec = HieSpringSpecs.OneShotExpandOffset,
-                    initialOffset = { it }
-                ) + fadeIn(animationSpec = HieSpringSpecs.OneShotExpandFloat)
+                val hasMorph = HieOneShotMorphRegistry.bindEntry(targetState.id) != null
+                if (hasMorph) {
+                    // Keep targetState visually 100% opaque while HieOneShotDestinationContainer
+                    // animates its Scale203 container morph from PreEnter -> Visible.
+                    fadeIn(
+                        initialAlpha = 0.999f,
+                        animationSpec = HieSpringSpecs.OneShotExpandFloat,
+                    )
+                } else {
+                    slideIntoContainer(
+                        AnimatedContentTransitionScope.SlideDirection.Start,
+                        animationSpec = HieSpringSpecs.OneShotExpandOffset,
+                        initialOffset = { it }
+                    )
+                }
             },
             exitTransition = {
-                slideOutOfContainer(
-                    AnimatedContentTransitionScope.SlideDirection.End,
-                    animationSpec = HieSpringSpecs.OneShotExpandOffset,
-                    targetOffset = { -it / 4 }
-                ) + scaleOut(
-                    targetScale = RECEDE_SCALE,
-                    animationSpec = HieSpringSpecs.OneShotExpandFloat,
-                ) + fadeOut(
-                    targetAlpha = 0.84f,
-                    animationSpec = HieSpringSpecs.OneShotExpandFloat,
-                )
+                val hasMorph = HieOneShotMorphRegistry.originForEntry(targetState.id) != null ||
+                    HieOneShotMorphRegistry.peekFreshPending() != null
+                if (hasMorph) {
+                    scaleOut(
+                        targetScale = RECEDE_SCALE,
+                        animationSpec = HieSpringSpecs.OneShotExpandFloat,
+                    ) + fadeOut(
+                        targetAlpha = 0.72f,
+                        animationSpec = HieSpringSpecs.OneShotExpandFloat,
+                    )
+                } else {
+                    slideOutOfContainer(
+                        AnimatedContentTransitionScope.SlideDirection.End,
+                        animationSpec = HieSpringSpecs.OneShotExpandOffset,
+                        targetOffset = { -it / 4 }
+                    ) + scaleOut(
+                        targetScale = RECEDE_SCALE,
+                        animationSpec = HieSpringSpecs.OneShotExpandFloat,
+                    ) + fadeOut(
+                        targetAlpha = 0.80f,
+                        animationSpec = HieSpringSpecs.OneShotExpandFloat,
+                    )
+                }
             },
             popEnterTransition = {
-                slideIntoContainer(
-                    AnimatedContentTransitionScope.SlideDirection.Start,
-                    animationSpec = HieSpringSpecs.OneShotCollapseOffset,
-                    initialOffset = { -it / 4 }
-                ) + scaleIn(
-                    initialScale = RECEDE_SCALE,
-                    animationSpec = HieSpringSpecs.OneShotCollapseFloat,
-                ) + fadeIn(
-                    initialAlpha = 0.84f,
-                    animationSpec = HieSpringSpecs.OneShotCollapseFloat,
-                )
+                val hasMorph = HieOneShotMorphRegistry.originForEntry(initialState.id) != null
+                if (hasMorph) {
+                    scaleIn(
+                        initialScale = RECEDE_SCALE,
+                        animationSpec = HieSpringSpecs.OneShotCollapseFloat,
+                    ) + fadeIn(
+                        initialAlpha = 0.72f,
+                        animationSpec = HieSpringSpecs.OneShotCollapseFloat,
+                    )
+                } else {
+                    slideIntoContainer(
+                        AnimatedContentTransitionScope.SlideDirection.Start,
+                        animationSpec = HieSpringSpecs.OneShotCollapseOffset,
+                        initialOffset = { -it / 4 }
+                    ) + scaleIn(
+                        initialScale = RECEDE_SCALE,
+                        animationSpec = HieSpringSpecs.OneShotCollapseFloat,
+                    ) + fadeIn(
+                        initialAlpha = 0.80f,
+                        animationSpec = HieSpringSpecs.OneShotCollapseFloat,
+                    )
+                }
             },
             popExitTransition = {
-                slideOutOfContainer(
-                    AnimatedContentTransitionScope.SlideDirection.End,
-                    animationSpec = HieSpringSpecs.OneShotCollapseOffset,
-                    targetOffset = { it }
-                )
+                val hasMorph = HieOneShotMorphRegistry.originForEntry(initialState.id) != null
+                if (hasMorph) {
+                    // Keep popping destination mounted during Visible -> PostExit while
+                    // HieOneShotDestinationContainer collapses it back into the origin card.
+                    fadeOut(
+                        targetAlpha = 0.999f,
+                        animationSpec = HieSpringSpecs.OneShotCollapseFloat,
+                    )
+                } else {
+                    slideOutOfContainer(
+                        AnimatedContentTransitionScope.SlideDirection.End,
+                        animationSpec = HieSpringSpecs.OneShotCollapseOffset,
+                        targetOffset = { it }
+                    )
+                }
             },
         ),
     )

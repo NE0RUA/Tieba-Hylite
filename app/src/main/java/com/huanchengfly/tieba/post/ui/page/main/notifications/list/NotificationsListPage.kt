@@ -1,5 +1,10 @@
 package com.huanchengfly.tieba.post.ui.page.main.notifications.list
 
+import androidx.compose.runtime.remember
+import com.huanchengfly.tieba.post.ui.common.hie.HieMorphBoundsHolder
+import com.huanchengfly.tieba.post.ui.common.hie.rememberHieMorphCapture
+import com.huanchengfly.tieba.post.ui.common.hie.trackHieMorphBounds
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -122,8 +127,15 @@ fun NotificationsListPage(
                             Container {
                       // Phase 31: notification rows become Miuix cards, same
                       // recipe as the feed cards (phases 20/21/28/30).
+                      val cardBoundsHolder = remember { HieMorphBoundsHolder() }
+                      val captureMorphOrigin = rememberHieMorphCapture(
+                          holder = cardBoundsHolder,
+                          cornerRadius = 18.dp,
+                      )
                       MiuixCard(pressFeedbackType = rememberCardPressFeedbackType(),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                            .trackHieMorphBounds(cardBoundsHolder),
                         insideMargin = PaddingValues(0.dp),
                         colors = hyperCardColors(),
                       ) {
@@ -142,6 +154,7 @@ fun NotificationsListPage(
                             Column(
                                 modifier = Modifier
                                     .debounceClickable(onClick =  {
+                                        captureMorphOrigin()
                                         if (info.isFloor == "1") {
                                             navigator.navigate(
                                                 SubPostsPageDestination(
